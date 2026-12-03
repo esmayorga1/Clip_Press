@@ -1,0 +1,39 @@
+# Hoja de Ruta — ClipPress v1.0
+
+Cada hito se desarrolla en la rama `dev`, se verifica con compilación, pruebas automatizadas y validación funcional, y luego se integra en `main`.
+
+## Hito 1 — Base, Git, Arquitectura y Documentación
+- [x] Inicializar repositorio Git (`main` y `dev`) y `.gitignore`.
+- [x] Documentación inicial (`README.md`, `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`, `CHANGELOG.md`).
+- [ ] Estructura de solución `.NET 6` (`ClipPress.Core`, `ClipPress.Infrastructure`, `ClipPress.App`, `ClipPress.Core.Tests`).
+- [ ] Modelos de dominio y motor de anotaciones no destructivas (Flecha, Cuadro, Texto, Numeración `1..N`, Undo/Redo).
+- [ ] Repositorio local no destructivo (`FileCaptureRepository`).
+- [ ] Pruebas unitarias xUnit pasando al 100%.
+
+## Hito 2 — Barra Superior Auto-Ocultable y Bandeja del Sistema
+- [ ] Ventana `TopDockWindow` anclada en el borde superior central con animación de despliegue al acercar el cursor.
+- [ ] Icono en la bandeja del sistema (System Tray) con menú contextual limpio.
+- [ ] Registro de atajo global (`Ctrl+Shift+S` / `PrintScreen`).
+
+## Hito 3 — Captura con Detección Inteligente de Ventanas
+- [ ] Captura multi-monitor DPI-aware con congelación instantánea de pantalla.
+- [ ] Detector de ventanas y sub-paneles Win32 + DWM (`DWMWA_EXTENDED_FRAME_BOUNDS`).
+- [ ] `CaptureOverlayWindow` con resaltado de ventana bajo el cursor, indicador de dimensiones (`W × H`), captura con 1 clic y selección libre por arrastre.
+- [ ] Guardado automático en `FileCaptureRepository` al capturar.
+
+## Hito 4 — Editor de Anotaciones No Destructivo
+- [ ] `EditorWindow` con barra exclusiva para las 4 herramientas: Flechas, Cuadros (múltiples colores), Texto y Numeración secuencial (`1..N`).
+- [ ] Selección, arrastre, redimensionamiento, cambio de color y eliminación (`Supr`/`Delete`) de anotaciones.
+- [ ] Undo/Redo (`Ctrl+Z` / `Ctrl+Y`).
+- [ ] Guardado no destructivo (`annotations.json` + renderizado actualizado de `.png` y miniatura) y reapertura completamente editable.
+
+## Hito 5 — Bandeja Inferior Persistente y Portapapeles Inteligente Dual
+- [ ] `HistoryDockWindow` anclada en la parte inferior con miniaturas persistentes y recuperación instantánea.
+- [ ] Selección individual y grupal (`Ctrl+Clic`, `Shift+Clic`, checkboxes).
+- [ ] `SmartClipboardService` (`Bitmap` + `PNG` + `CF_HDROP` individual; `CF_HDROP` múltiple grupal).
+- [ ] Verificación de `Ctrl+V` en Word/Docs, carpetas de Windows y Google Drive.
+
+## Hito 6 — Pulido Final y Release v1.0
+- [ ] Revisión integral de rendimiento, consumo de memoria y manejo de errores.
+- [ ] Generación de ejecutable listo para uso diario (`dotnet publish`).
+- [ ] Actualización final de `CHANGELOG.md` y merge definitivo a `main` con etiqueta `v1.0.0`.
