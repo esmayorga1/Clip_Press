@@ -11,9 +11,9 @@ Cada hito se desarrolla en la rama `dev`, se verifica con compilación, pruebas 
 - [x] Pruebas unitarias xUnit pasando al 100% (13/13).
 
 ## Hito 2 — Barra Superior Auto-Ocultable y Bandeja del Sistema
-- [ ] Ventana `TopDockWindow` anclada en el borde superior central con animación de despliegue al acercar el cursor.
-- [ ] Icono en la bandeja del sistema (System Tray) con menú contextual limpio.
-- [ ] Registro de atajo global (`Ctrl+Shift+S` / `PrintScreen`).
+- [x] Ventana `TopDockWindow` anclada en el borde superior central con animación de despliegue al acercar el cursor.
+- [x] Icono en la bandeja del sistema (System Tray) con menú contextual limpio.
+- [x] Registro de atajo global (`Impr Pant` / `Ctrl+Shift+S` y `Ctrl+Shift+H`).
 
 ## Hito 3 — Captura con Detección Inteligente de Ventanas
 - [ ] Captura multi-monitor DPI-aware con congelación instantánea de pantalla.
