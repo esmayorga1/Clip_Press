@@ -5,10 +5,10 @@ Cada hito se desarrolla en la rama `dev`, se verifica con compilación, pruebas 
 ## Hito 1 — Base, Git, Arquitectura y Documentación
 - [x] Inicializar repositorio Git (`main` y `dev`) y `.gitignore`.
 - [x] Documentación inicial (`README.md`, `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`, `CHANGELOG.md`).
-- [ ] Estructura de solución `.NET 6` (`ClipPress.Core`, `ClipPress.Infrastructure`, `ClipPress.App`, `ClipPress.Core.Tests`).
-- [ ] Modelos de dominio y motor de anotaciones no destructivas (Flecha, Cuadro, Texto, Numeración `1..N`, Undo/Redo).
-- [ ] Repositorio local no destructivo (`FileCaptureRepository`).
-- [ ] Pruebas unitarias xUnit pasando al 100%.
+- [x] Estructura de solución `.NET 6` (`ClipPress.Core`, `ClipPress.Infrastructure`, `ClipPress.App`, `ClipPress.Core.Tests`).
+- [x] Modelos de dominio y motor de anotaciones no destructivas (Flecha, Cuadro, Texto, Numeración `1..N`, Undo/Redo).
+- [x] Repositorio local no destructivo (`FileCaptureRepository`).
+- [x] Pruebas unitarias xUnit pasando al 100% (13/13).
 
 ## Hito 2 — Barra Superior Auto-Ocultable y Bandeja del Sistema
 - [ ] Ventana `TopDockWindow` anclada en el borde superior central con animación de despliegue al acercar el cursor.
