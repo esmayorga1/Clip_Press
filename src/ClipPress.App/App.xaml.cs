@@ -4,12 +4,12 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
-using System.Windows.Media.Imaging;
 using ClipPress.App.Services;
 using ClipPress.App.Views;
 using ClipPress.Core.Interfaces;
 using ClipPress.Core.Models;
 using ClipPress.Infrastructure.Capture;
+using ClipPress.Infrastructure.Clipboard;
 using ClipPress.Infrastructure.Rendering;
 using ClipPress.Infrastructure.Storage;
 using ClipPress.Infrastructure.Win32;
@@ -18,7 +18,8 @@ namespace ClipPress.App;
 
 /// <summary>
 /// Application entry point managing single-instance guard, global hotkeys,
-/// top auto-hide dock, capture overlay, non-destructive editor, and system tray icon.
+/// top auto-hide dock, capture overlay, non-destructive editor, bottom history tray,
+/// and dual-format smart clipboard.
 /// </summary>
 public partial class App : Application
 {
@@ -27,11 +28,13 @@ public partial class App : Application
     private Mutex? _instanceMutex;
     private ICaptureRepository? _captureRepository;
     private IAnnotationRenderer? _annotationRenderer;
+    private SmartClipboardService? _clipboardService;
     private ScreenCaptureService? _screenCaptureService;
     private IWindowDetector? _windowDetector;
     private GlobalHotkeyService? _hotkeyService;
     private TrayIconService? _trayIconService;
     private TopDockWindow? _topDockWindow;
+    private HistoryDockWindow? _historyDockWindow;
     private bool _isCapturing;
 
     protected override void OnStartup(StartupEventArgs e)
@@ -47,11 +50,13 @@ public partial class App : Application
 
         _captureRepository = new FileCaptureRepository();
         _annotationRenderer = new GdiAnnotationRenderer();
+        _clipboardService = new SmartClipboardService();
         _screenCaptureService = new ScreenCaptureService();
         _windowDetector = new Win32WindowDetector();
         _hotkeyService = new GlobalHotkeyService();
         _trayIconService = new TrayIconService();
         _topDockWindow = new TopDockWindow();
+        _historyDockWindow = new HistoryDockWindow(_captureRepository, _clipboardService);
 
         string captureShortcut = _hotkeyService.CaptureShortcutLabel;
         string historyShortcut = _hotkeyService.HistoryShortcutLabel;
@@ -60,18 +65,21 @@ public partial class App : Application
         _trayIconService.UpdateShortcutLabels(captureShortcut, historyShortcut);
 
         _hotkeyService.CaptureRequested += (_, _) => _ = HandleCaptureRequestedAsync();
-        _hotkeyService.HistoryRequested += (_, _) => HandleHistoryRequested();
+        _hotkeyService.HistoryRequested += (_, _) => _ = HandleHistoryRequestedAsync();
 
         _topDockWindow.CaptureClicked += (_, _) => _ = HandleCaptureRequestedAsync();
-        _topDockWindow.HistoryClicked += (_, _) => HandleHistoryRequested();
+        _topDockWindow.HistoryClicked += (_, _) => _ = HandleHistoryRequestedAsync();
         _topDockWindow.HideDockRequested += (_, _) => SetTopDockVisibility(false);
         _topDockWindow.ExitRequested += (_, _) => Shutdown(0);
 
         _trayIconService.CaptureRequested += (_, _) => _ = HandleCaptureRequestedAsync();
         _trayIconService.EditLastCaptureRequested += (_, _) => _ = HandleEditLastCaptureAsync();
-        _trayIconService.HistoryRequested += (_, _) => HandleHistoryRequested();
+        _trayIconService.HistoryRequested += (_, _) => _ = HandleHistoryRequestedAsync();
         _trayIconService.TopDockVisibilityChanged += (_, visible) => SetTopDockVisibility(visible);
         _trayIconService.ExitRequested += (_, _) => Shutdown(0);
+
+        _historyDockWindow.CaptureRequested += (_, _) => _ = HandleCaptureRequestedAsync();
+        _historyDockWindow.EditCaptureRequested += (_, item) => OpenEditorForCapture(item);
 
         _topDockWindow.Show();
         _trayIconService.ShowNotification(
@@ -97,12 +105,17 @@ public partial class App : Application
 
         _isCapturing = true;
         CaptureItem? newCapture = null;
+        bool historyWasVisible = _historyDockWindow?.IsVisible == true;
 
         try
         {
             _topDockWindow?.SuppressWhileCapturing(true);
+            if (historyWasVisible)
+            {
+                _historyDockWindow?.Hide();
+            }
 
-            // Allow DWM one short frame to remove the floating top dock before freezing the desktop.
+            // Allow DWM one short frame to remove ClipPress overlays before freezing the desktop.
             await Task.Delay(75);
 
             var visibleWindows = _windowDetector.SnapshotVisibleWindows(IntPtr.Zero);
@@ -126,7 +139,7 @@ public partial class App : Application
                 byte[] thumbBytes = ScreenCaptureService.CreateThumbnailPng(pngBytes);
                 await File.WriteAllBytesAsync(newCapture.ThumbnailPath, thumbBytes);
 
-                CopyCaptureRenderedImageTemporary(newCapture);
+                CopyCaptureDualSafe(newCapture);
             }
         }
         catch (Exception ex)
@@ -143,7 +156,16 @@ public partial class App : Application
 
         if (newCapture is not null)
         {
+            if (historyWasVisible && _historyDockWindow is not null)
+            {
+                await _historyDockWindow.RefreshCapturesAsync(newCapture.Id);
+            }
+
             OpenEditorForCapture(newCapture);
+        }
+        else if (historyWasVisible && _historyDockWindow is not null)
+        {
+            await _historyDockWindow.ShowAndRefreshAsync();
         }
     }
 
@@ -178,53 +200,48 @@ public partial class App : Application
             capture,
             _captureRepository,
             _annotationRenderer,
-            CopyCaptureRenderedImageTemporary);
+            CopyCaptureDualSafe);
 
-        editor.CaptureSaved += (_, savedItem) =>
+        editor.CaptureSaved += async (_, savedItem) =>
         {
-            CopyCaptureRenderedImageTemporary(savedItem);
+            CopyCaptureDualSafe(savedItem);
+            if (_historyDockWindow is not null && _historyDockWindow.IsVisible)
+            {
+                await _historyDockWindow.RefreshCapturesAsync(savedItem.Id);
+            }
         };
 
         editor.Show();
         editor.Activate();
     }
 
-    private static void CopyCaptureRenderedImageTemporary(CaptureItem capture)
+    private void CopyCaptureDualSafe(CaptureItem capture)
     {
         try
         {
-            string path = File.Exists(capture.RenderedImagePath)
-                ? capture.RenderedImagePath
-                : capture.OriginalImagePath;
-
-            if (!File.Exists(path))
-            {
-                return;
-            }
-
-            byte[] pngBytes = File.ReadAllBytes(path);
-            using var ms = new MemoryStream(pngBytes);
-            var decoder = new PngBitmapDecoder(ms, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
-            BitmapSource frame = decoder.Frames[0];
-            frame.Freeze();
-            Clipboard.SetImage(frame);
+            _clipboardService?.CopySingleCapture(capture);
         }
-        catch
+        catch (Exception ex)
         {
-            // Clipboard may momentarily be locked by another application; capture is already saved safely.
+            _trayIconService?.ShowNotification(
+                "Portapapeles ocupado",
+                $"La captura se guardó, pero no se pudo copiar: {ex.Message}");
         }
     }
 
-    private void HandleHistoryRequested()
+    private async Task HandleHistoryRequestedAsync()
     {
-        // Hito 5 will open HistoryDockWindow at the bottom of the screen.
-        _trayIconService?.ShowNotification(
-            "ClipPress — Bandeja inferior",
-            $"Capturas guardadas en {_captureRepository?.RootDirectory}. La bandeja visual llega en el Hito 5.");
+        if (_historyDockWindow is null)
+        {
+            return;
+        }
+
+        await _historyDockWindow.ToggleAsync();
     }
 
     protected override void OnExit(ExitEventArgs e)
     {
+        _historyDockWindow?.Close();
         _topDockWindow?.Close();
         _hotkeyService?.Dispose();
         _trayIconService?.Dispose();

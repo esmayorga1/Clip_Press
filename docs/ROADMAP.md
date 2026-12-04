@@ -28,10 +28,10 @@ Cada hito se desarrolla en la rama `dev`, se verifica con compilación, pruebas 
 - [x] Guardado no destructivo (`annotations.json` + renderizado actualizado de `.png` y miniatura) y reapertura completamente editable.
 
 ## Hito 5 — Bandeja Inferior Persistente y Portapapeles Inteligente Dual
-- [ ] `HistoryDockWindow` anclada en la parte inferior con miniaturas persistentes y recuperación instantánea.
-- [ ] Selección individual y grupal (`Ctrl+Clic`, `Shift+Clic`, checkboxes).
-- [ ] `SmartClipboardService` (`Bitmap` + `PNG` + `CF_HDROP` individual; `CF_HDROP` múltiple grupal).
-- [ ] Verificación de `Ctrl+V` en Word/Docs, carpetas de Windows y Google Drive.
+- [x] `HistoryDockWindow` anclada en la parte inferior con miniaturas persistentes y recuperación instantánea.
+- [x] Selección individual y grupal (`Ctrl+Clic`, `Shift+Clic`, checkboxes, `Ctrl+A`).
+- [x] `SmartClipboardService` (`Bitmap` + `PNG` + `CF_HDROP` individual; `CF_HDROP` múltiple grupal + `Preferred DropEffect = Copy`).
+- [x] Verificación automatizada del `DataObject` dual y soporte de pegado `Ctrl+V` / arrastre hacia Word, carpetas locales y Google Drive.
 
 ## Hito 6 — Pulido Final y Release v1.0
 - [ ] Revisión integral de rendimiento, consumo de memoria y manejo de errores.

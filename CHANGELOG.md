@@ -5,6 +5,11 @@ Todos los cambios relevantes de **ClipPress** se documentan en este archivo sigu
 ## [Unreleased]
 
 ### Added
+- **Hito 5 (Bandeja Inferior Persistente y Portapapeles Inteligente Dual)**:
+  - `SmartClipboardService`: en copia individual coloca simultáneamente `Bitmap`, `PNG`, `FileDrop` (`CF_HDROP`) y `Preferred DropEffect = Copy` para pegar con `Ctrl+V` como imagen en Word/Docs y como archivo `.png` en carpetas o Google Drive sin buscar el archivo en disco. En copia grupal coloca la lista completa de archivos `.png` seleccionados en `CF_HDROP`.
+  - `HistoryDockWindow`: bandeja inferior anclada sobre la barra de tareas con miniaturas persistentes, scroll horizontal con rueda del ratón, badge de anotaciones editables, selección individual y grupal (checkboxes, `Ctrl+Clic`, `Shift+Clic`, `Ctrl+A`), `Ctrl+C` dual, arrastre directo (Drag & Drop), reapertura en el editor y eliminación limpia.
+  - Integración completa del portapapeles dual al capturar, al guardar ediciones y desde la bandeja inferior.
+  - Suite de pruebas unitarias STA verificando todos los formatos del `DataObject` individual y grupal.
 - **Hito 4 (Editor de Anotaciones Vectoriales No Destructivo)**:
   - `EditorWindow`: editor vectorial interactivo con exactamente las 4 herramientas solicitadas (Flechas, Cuadros con 8 colores, Texto editable en sitio y Numeración secuencial `1, 2, 3...`), además de selección, arrastre, handles de redimensionamiento/extremos, recoloración, eliminación (`Supr`) con auto-renumeración, zoom (`Ajustar` / `100%` / `Ctrl+Rueda`) y Undo/Redo (`Ctrl+Z` / `Ctrl+Y`).
   - `GdiAnnotationRenderer` y `AnnotationGeometryHelper`: renderizado PNG de alta fidelidad sobre copias de `original.png` manteniendo la imagen original intacta y todas las capas re-editables en `annotations.json`.
