@@ -22,10 +22,10 @@ Cada hito se desarrolla en la rama `dev`, se verifica con compilación, pruebas 
 - [x] Guardado automático en `FileCaptureRepository` al capturar.
 
 ## Hito 4 — Editor de Anotaciones No Destructivo
-- [ ] `EditorWindow` con barra exclusiva para las 4 herramientas: Flechas, Cuadros (múltiples colores), Texto y Numeración secuencial (`1..N`).
-- [ ] Selección, arrastre, redimensionamiento, cambio de color y eliminación (`Supr`/`Delete`) de anotaciones.
-- [ ] Undo/Redo (`Ctrl+Z` / `Ctrl+Y`).
-- [ ] Guardado no destructivo (`annotations.json` + renderizado actualizado de `.png` y miniatura) y reapertura completamente editable.
+- [x] `EditorWindow` con barra exclusiva para las 4 herramientas: Flechas, Cuadros (múltiples colores), Texto y Numeración secuencial (`1..N`).
+- [x] Selección, arrastre, redimensionamiento, cambio de color y eliminación (`Supr`/`Delete`) de anotaciones.
+- [x] Undo/Redo (`Ctrl+Z` / `Ctrl+Y`).
+- [x] Guardado no destructivo (`annotations.json` + renderizado actualizado de `.png` y miniatura) y reapertura completamente editable.
 
 ## Hito 5 — Bandeja Inferior Persistente y Portapapeles Inteligente Dual
 - [ ] `HistoryDockWindow` anclada en la parte inferior con miniaturas persistentes y recuperación instantánea.

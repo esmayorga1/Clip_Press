@@ -14,11 +14,13 @@ public sealed class TrayIconService : IDisposable
     private readonly NotifyIcon _notifyIcon;
     private readonly Icon _trayIcon;
     private readonly ToolStripMenuItem _captureItem;
+    private readonly ToolStripMenuItem _editLastItem;
     private readonly ToolStripMenuItem _historyItem;
     private readonly ToolStripMenuItem _toggleTopDockItem;
     private bool _disposed;
 
     public event EventHandler? CaptureRequested;
+    public event EventHandler? EditLastCaptureRequested;
     public event EventHandler? HistoryRequested;
     public event EventHandler<bool>? TopDockVisibilityChanged;
     public event EventHandler? ExitRequested;
@@ -29,6 +31,9 @@ public sealed class TrayIconService : IDisposable
 
         _captureItem = new ToolStripMenuItem("Capturar pantalla");
         _captureItem.Click += (_, _) => CaptureRequested?.Invoke(this, EventArgs.Empty);
+
+        _editLastItem = new ToolStripMenuItem("Editar última captura");
+        _editLastItem.Click += (_, _) => EditLastCaptureRequested?.Invoke(this, EventArgs.Empty);
 
         _historyItem = new ToolStripMenuItem("Abrir bandeja inferior");
         _historyItem.Click += (_, _) => HistoryRequested?.Invoke(this, EventArgs.Empty);
@@ -46,6 +51,7 @@ public sealed class TrayIconService : IDisposable
 
         var menu = new ContextMenuStrip();
         menu.Items.Add(_captureItem);
+        menu.Items.Add(_editLastItem);
         menu.Items.Add(_historyItem);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(_toggleTopDockItem);

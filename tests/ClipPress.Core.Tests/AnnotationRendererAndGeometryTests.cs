@@ -1,0 +1,117 @@
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.IO;
+using ClipPress.Core.Models;
+using ClipPress.Core.Services;
+using ClipPress.Infrastructure.Rendering;
+
+namespace ClipPress.Core.Tests;
+
+public sealed class AnnotationRendererAndGeometryTests
+{
+    [Fact]
+    public void RenderBytesToPng_DrawsAnnotationsAndRestoresCleanPixelsWhenDeleted()
+    {
+        // Create a pure white 300x200 base image
+        byte[] baseWhitePng;
+        using (var bmp = new Bitmap(300, 200, PixelFormat.Format32bppArgb))
+        {
+            using (var g = Graphics.FromImage(bmp))
+            {
+                g.Clear(Color.White);
+            }
+
+            using var ms = new MemoryStream();
+            bmp.Save(ms, ImageFormat.Png);
+            baseWhitePng = ms.ToArray();
+        }
+
+        var renderer = new GdiAnnotationRenderer();
+        var doc = new AnnotationDocument { CanvasWidth = 300, CanvasHeight = 200 };
+
+        // Add all 4 v1.0 annotation types
+        var redBox = new RectangleAnnotation
+        {
+            X = 20,
+            Y = 20,
+            Width = 100,
+            Height = 80,
+            StrokeColorHex = "#FFE53935",
+            StrokeThickness = 5.0,
+            ZIndex = doc.NextZIndex()
+        };
+        doc.Items.Add(redBox);
+
+        doc.Items.Add(new ArrowAnnotation
+        {
+            StartX = 140,
+            StartY = 30,
+            EndX = 250,
+            EndY = 120,
+            StrokeColorHex = "#FF1E88E5",
+            StrokeThickness = 4.0,
+            ZIndex = doc.NextZIndex()
+        });
+
+        doc.Items.Add(new TextAnnotation
+        {
+            X = 25,
+            Y = 130,
+            Text = "Paso clave",
+            FontSize = 18.0,
+            StrokeColorHex = "#FFFFFFFF",
+            BackgroundColorHex = "#CC171A21",
+            ZIndex = doc.NextZIndex()
+        });
+
+        var step = StepNumberManager.CreateNext(doc, 240, 160, fillColorHex: "#FF43A047", radius: 18.0);
+
+        byte[] renderedWithBox = renderer.RenderBytesToPng(baseWhitePng, doc);
+        using (var ms = new MemoryStream(renderedWithBox))
+        using (var img = new Bitmap(ms))
+        {
+            Assert.Equal(300, img.Width);
+            Assert.Equal(200, img.Height);
+
+            // Top edge of redBox at (70, 20) should be distinctly red (not white)
+            Color boxBorderPixel = img.GetPixel(70, 20);
+            Assert.True(boxBorderPixel.R > 180 && boxBorderPixel.G < 100 && boxBorderPixel.B < 100);
+
+            // Inside green step badge ring at (240 - 10, 160) should be green
+            Color stepPixel = img.GetPixel(230, 160);
+            Assert.True(stepPixel.G > 120 && stepPixel.G > stepPixel.R);
+        }
+
+        // Now remove the red box (non-destructive re-edit!) and re-render from original baseWhitePng
+        Assert.True(StepNumberManager.RemoveAnnotation(doc, redBox.Id));
+        byte[] renderedWithoutBox = renderer.RenderBytesToPng(baseWhitePng, doc);
+        using (var ms = new MemoryStream(renderedWithoutBox))
+        using (var img = new Bitmap(ms))
+        {
+            Color restoredPixel = img.GetPixel(70, 20);
+            Assert.Equal(255, restoredPixel.R);
+            Assert.Equal(255, restoredPixel.G);
+            Assert.Equal(255, restoredPixel.B);
+        }
+
+        Assert.Equal(1, step.Number);
+    }
+
+    [Fact]
+    public void HitTestTopmost_FindsHigherZIndexAnnotationFirst()
+    {
+        var doc = new AnnotationDocument();
+        var box = new RectangleAnnotation { X = 10, Y = 10, Width = 120, Height = 120, ZIndex = 1 };
+        var step = new StepNumberAnnotation { CenterX = 50, CenterY = 50, Radius = 18, Number = 1, ZIndex = 2 };
+        var arrow = new ArrowAnnotation { StartX = 200, StartY = 200, EndX = 300, EndY = 200, ZIndex = 3 };
+
+        doc.Items.Add(box);
+        doc.Items.Add(step);
+        doc.Items.Add(arrow);
+
+        Assert.Equal(step.Id, AnnotationGeometryHelper.HitTestTopmost(doc, 50, 50)?.Id);
+        Assert.Equal(box.Id, AnnotationGeometryHelper.HitTestTopmost(doc, 10, 10)?.Id);
+        Assert.Equal(arrow.Id, AnnotationGeometryHelper.HitTestTopmost(doc, 250, 202)?.Id);
+        Assert.Null(AnnotationGeometryHelper.HitTestTopmost(doc, 500, 500));
+    }
+}

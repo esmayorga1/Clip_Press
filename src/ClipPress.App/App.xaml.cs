@@ -1,5 +1,6 @@
 ﻿using System;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -9,6 +10,7 @@ using ClipPress.App.Views;
 using ClipPress.Core.Interfaces;
 using ClipPress.Core.Models;
 using ClipPress.Infrastructure.Capture;
+using ClipPress.Infrastructure.Rendering;
 using ClipPress.Infrastructure.Storage;
 using ClipPress.Infrastructure.Win32;
 
@@ -16,7 +18,7 @@ namespace ClipPress.App;
 
 /// <summary>
 /// Application entry point managing single-instance guard, global hotkeys,
-/// top auto-hide dock, capture overlay orchestration, and system tray icon.
+/// top auto-hide dock, capture overlay, non-destructive editor, and system tray icon.
 /// </summary>
 public partial class App : Application
 {
@@ -24,6 +26,7 @@ public partial class App : Application
 
     private Mutex? _instanceMutex;
     private ICaptureRepository? _captureRepository;
+    private IAnnotationRenderer? _annotationRenderer;
     private ScreenCaptureService? _screenCaptureService;
     private IWindowDetector? _windowDetector;
     private GlobalHotkeyService? _hotkeyService;
@@ -43,6 +46,7 @@ public partial class App : Application
         }
 
         _captureRepository = new FileCaptureRepository();
+        _annotationRenderer = new GdiAnnotationRenderer();
         _screenCaptureService = new ScreenCaptureService();
         _windowDetector = new Win32WindowDetector();
         _hotkeyService = new GlobalHotkeyService();
@@ -64,6 +68,7 @@ public partial class App : Application
         _topDockWindow.ExitRequested += (_, _) => Shutdown(0);
 
         _trayIconService.CaptureRequested += (_, _) => _ = HandleCaptureRequestedAsync();
+        _trayIconService.EditLastCaptureRequested += (_, _) => _ = HandleEditLastCaptureAsync();
         _trayIconService.HistoryRequested += (_, _) => HandleHistoryRequested();
         _trayIconService.TopDockVisibilityChanged += (_, visible) => SetTopDockVisibility(visible);
         _trayIconService.ExitRequested += (_, _) => Shutdown(0);
@@ -91,6 +96,8 @@ public partial class App : Application
         }
 
         _isCapturing = true;
+        CaptureItem? newCapture = null;
+
         try
         {
             _topDockWindow?.SuppressWhileCapturing(true);
@@ -110,26 +117,16 @@ public partial class App : Application
                     overlay.SelectedRegion,
                     out PixelRect clampedRegion);
 
-                var item = await _captureRepository.CreateCaptureAsync(
+                newCapture = await _captureRepository.CreateCaptureAsync(
                     pngBytes,
                     clampedRegion.Width,
                     clampedRegion.Height,
                     overlay.SelectedWindowTitle);
 
-                // Generate fast thumbnail so the bottom tray (Hito 5) loads smoothly.
                 byte[] thumbBytes = ScreenCaptureService.CreateThumbnailPng(pngBytes);
-                await File.WriteAllBytesAsync(item.ThumbnailPath, thumbBytes);
+                await File.WriteAllBytesAsync(newCapture.ThumbnailPath, thumbBytes);
 
-                // Quick bitmap copy to clipboard (upgraded to Dual Bitmap + PNG + CF_HDROP in Hito 5).
-                CopyPngBytesToClipboardTemporary(pngBytes);
-
-                string label = string.IsNullOrWhiteSpace(item.SourceWindowTitle)
-                    ? "Captura guardada"
-                    : item.SourceWindowTitle;
-
-                _trayIconService?.ShowNotification(
-                    "Captura guardada y copiada",
-                    $"{label} ({item.Width} × {item.Height} px)");
+                CopyCaptureRenderedImageTemporary(newCapture);
             }
         }
         catch (Exception ex)
@@ -143,12 +140,69 @@ public partial class App : Application
             _topDockWindow?.SuppressWhileCapturing(false);
             _isCapturing = false;
         }
+
+        if (newCapture is not null)
+        {
+            OpenEditorForCapture(newCapture);
+        }
     }
 
-    private static void CopyPngBytesToClipboardTemporary(byte[] pngBytes)
+    private async Task HandleEditLastCaptureAsync()
+    {
+        if (_captureRepository is null)
+        {
+            return;
+        }
+
+        var captures = await _captureRepository.ListCapturesAsync();
+        var latest = captures.FirstOrDefault();
+        if (latest is null)
+        {
+            _trayIconService?.ShowNotification(
+                "ClipPress — Sin capturas",
+                "Aún no hay capturas guardadas para editar.");
+            return;
+        }
+
+        OpenEditorForCapture(latest);
+    }
+
+    public void OpenEditorForCapture(CaptureItem capture)
+    {
+        if (_captureRepository is null || _annotationRenderer is null)
+        {
+            return;
+        }
+
+        var editor = new EditorWindow(
+            capture,
+            _captureRepository,
+            _annotationRenderer,
+            CopyCaptureRenderedImageTemporary);
+
+        editor.CaptureSaved += (_, savedItem) =>
+        {
+            CopyCaptureRenderedImageTemporary(savedItem);
+        };
+
+        editor.Show();
+        editor.Activate();
+    }
+
+    private static void CopyCaptureRenderedImageTemporary(CaptureItem capture)
     {
         try
         {
+            string path = File.Exists(capture.RenderedImagePath)
+                ? capture.RenderedImagePath
+                : capture.OriginalImagePath;
+
+            if (!File.Exists(path))
+            {
+                return;
+            }
+
+            byte[] pngBytes = File.ReadAllBytes(path);
             using var ms = new MemoryStream(pngBytes);
             var decoder = new PngBitmapDecoder(ms, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
             BitmapSource frame = decoder.Frames[0];
