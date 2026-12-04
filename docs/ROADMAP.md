@@ -16,10 +16,10 @@ Cada hito se desarrolla en la rama `dev`, se verifica con compilación, pruebas 
 - [x] Registro de atajo global (`Impr Pant` / `Ctrl+Shift+S` y `Ctrl+Shift+H`).
 
 ## Hito 3 — Captura con Detección Inteligente de Ventanas
-- [ ] Captura multi-monitor DPI-aware con congelación instantánea de pantalla.
-- [ ] Detector de ventanas y sub-paneles Win32 + DWM (`DWMWA_EXTENDED_FRAME_BOUNDS`).
-- [ ] `CaptureOverlayWindow` con resaltado de ventana bajo el cursor, indicador de dimensiones (`W × H`), captura con 1 clic y selección libre por arrastre.
-- [ ] Guardado automático en `FileCaptureRepository` al capturar.
+- [x] Captura multi-monitor DPI-aware con congelación instantánea de pantalla.
+- [x] Detector de ventanas y sub-paneles Win32 + DWM (`DWMWA_EXTENDED_FRAME_BOUNDS`).
+- [x] `CaptureOverlayWindow` con resaltado de ventana bajo el cursor, indicador de dimensiones (`W × H`), captura con 1 clic y selección libre por arrastre.
+- [x] Guardado automático en `FileCaptureRepository` al capturar.
 
 ## Hito 4 — Editor de Anotaciones No Destructivo
 - [ ] `EditorWindow` con barra exclusiva para las 4 herramientas: Flechas, Cuadros (múltiples colores), Texto y Numeración secuencial (`1..N`).
