@@ -5,6 +5,11 @@ Todos los cambios relevantes de **ClipPress** se documentan en este archivo sigu
 ## [Unreleased]
 
 ### Added
+- **Hito 4 (Editor de Anotaciones Vectoriales No Destructivo)**:
+  - `EditorWindow`: editor vectorial interactivo con exactamente las 4 herramientas solicitadas (Flechas, Cuadros con 8 colores, Texto editable en sitio y Numeración secuencial `1, 2, 3...`), además de selección, arrastre, handles de redimensionamiento/extremos, recoloración, eliminación (`Supr`) con auto-renumeración, zoom (`Ajustar` / `100%` / `Ctrl+Rueda`) y Undo/Redo (`Ctrl+Z` / `Ctrl+Y`).
+  - `GdiAnnotationRenderer` y `AnnotationGeometryHelper`: renderizado PNG de alta fidelidad sobre copias de `original.png` manteniendo la imagen original intacta y todas las capas re-editables en `annotations.json`.
+  - Apertura automática del editor al capturar y opción *Editar última captura* en el icono de bandeja del sistema.
+  - Pruebas unitarias de renderizado no destructivo (dibuja cuadro, elimina cuadro y verifica restauración exacta de píxeles originales) y hit-testing por Z-order.
 - **Hito 3 (Captura Multi-Monitor con Detección Inteligente de Ventanas)**:
   - `Win32WindowDetector` y `WindowTargetResolver`: enumeración en orden Z real con `DWMWA_EXTENDED_FRAME_BOUNDS`, filtrado de ventanas ocultas/cloaked UWP, soporte de sub-paneles sin traspasar ventanas detrás y fallback por monitor.
   - `ScreenCaptureService` y `FrozenScreenSnapshot`: congelación instantánea multi-monitor DPI-aware, recorte preciso a PNG sin pérdida y generación de miniaturas.
