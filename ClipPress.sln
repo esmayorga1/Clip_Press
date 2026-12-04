@@ -1,0 +1,50 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{5CEFBF2F-6098-4773-B5DD-67326267F99A}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ClipPress.Core", "src\ClipPress.Core\ClipPress.Core.csproj", "{748EDBF8-C4C8-4CE1-804F-4EEFF66BFA06}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ClipPress.Infrastructure", "src\ClipPress.Infrastructure\ClipPress.Infrastructure.csproj", "{9E4764DE-6C21-41DB-949C-DFACC5F16E24}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ClipPress.App", "src\ClipPress.App\ClipPress.App.csproj", "{B5D2E426-6B2D-441A-A3AD-D1EE31C6F937}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{B045CEF4-9DFB-4EC3-A97D-01ED8AB5B595}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ClipPress.Core.Tests", "tests\ClipPress.Core.Tests\ClipPress.Core.Tests.csproj", "{F3635291-5262-4368-BB11-D90E44C07A88}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{748EDBF8-C4C8-4CE1-804F-4EEFF66BFA06}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{748EDBF8-C4C8-4CE1-804F-4EEFF66BFA06}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{748EDBF8-C4C8-4CE1-804F-4EEFF66BFA06}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{748EDBF8-C4C8-4CE1-804F-4EEFF66BFA06}.Release|Any CPU.Build.0 = Release|Any CPU
+		{9E4764DE-6C21-41DB-949C-DFACC5F16E24}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{9E4764DE-6C21-41DB-949C-DFACC5F16E24}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{9E4764DE-6C21-41DB-949C-DFACC5F16E24}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{9E4764DE-6C21-41DB-949C-DFACC5F16E24}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B5D2E426-6B2D-441A-A3AD-D1EE31C6F937}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B5D2E426-6B2D-441A-A3AD-D1EE31C6F937}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B5D2E426-6B2D-441A-A3AD-D1EE31C6F937}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B5D2E426-6B2D-441A-A3AD-D1EE31C6F937}.Release|Any CPU.Build.0 = Release|Any CPU
+		{F3635291-5262-4368-BB11-D90E44C07A88}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{F3635291-5262-4368-BB11-D90E44C07A88}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{F3635291-5262-4368-BB11-D90E44C07A88}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{F3635291-5262-4368-BB11-D90E44C07A88}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{748EDBF8-C4C8-4CE1-804F-4EEFF66BFA06} = {5CEFBF2F-6098-4773-B5DD-67326267F99A}
+		{9E4764DE-6C21-41DB-949C-DFACC5F16E24} = {5CEFBF2F-6098-4773-B5DD-67326267F99A}
+		{B5D2E426-6B2D-441A-A3AD-D1EE31C6F937} = {5CEFBF2F-6098-4773-B5DD-67326267F99A}
+		{F3635291-5262-4368-BB11-D90E44C07A88} = {B045CEF4-9DFB-4EC3-A97D-01ED8AB5B595}
+	EndGlobalSection
+EndGlobal
