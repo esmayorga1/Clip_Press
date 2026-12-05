@@ -91,6 +91,13 @@ public partial class EditorWindow : Window
 
     private bool _hasUnsavedChanges;
     private double _zoom = 1.0;
+    private bool _isFitMode;
+    private bool _updatingZoomSlider;
+    private bool _isSpacePanMode;
+    private bool _isPanning;
+    private Point _panStartPoint;
+    private double _panStartHOffset;
+    private double _panStartVOffset;
     private int _imageWidth;
     private int _imageHeight;
 
@@ -134,7 +141,13 @@ public partial class EditorWindow : Window
 
             RedrawAll();
             UpdateToolbarState();
-            _ = Dispatcher.BeginInvoke(new Action(ZoomToFit), System.Windows.Threading.DispatcherPriority.Loaded);
+
+            if (_imageWidth > 960 || _imageHeight > 580)
+            {
+                WindowState = WindowState.Maximized;
+            }
+
+            _ = Dispatcher.BeginInvoke(new Action(InitializeOptimalZoom), System.Windows.Threading.DispatcherPriority.ContextIdle);
         }
         catch (Exception ex)
         {
@@ -1210,6 +1223,42 @@ public partial class EditorWindow : Window
             return;
         }
 
+        if (ctrl && (e.Key == Key.OemPlus || e.Key == Key.Add))
+        {
+            SetZoom(_zoom * 1.18, exitFitMode: true);
+            e.Handled = true;
+            return;
+        }
+
+        if (ctrl && (e.Key == Key.OemMinus || e.Key == Key.Subtract))
+        {
+            SetZoom(_zoom / 1.18, exitFitMode: true);
+            e.Handled = true;
+            return;
+        }
+
+        if (ctrl && (e.Key == Key.D0 || e.Key == Key.NumPad0))
+        {
+            SetZoom(1.0, exitFitMode: true);
+            e.Handled = true;
+            return;
+        }
+
+        if (ctrl && (e.Key == Key.D1 || e.Key == Key.NumPad1))
+        {
+            ZoomToFit();
+            e.Handled = true;
+            return;
+        }
+
+        if (e.Key == Key.Space && !_isSpacePanMode)
+        {
+            _isSpacePanMode = true;
+            CanvasScrollViewer.Cursor = Cursors.Hand;
+            e.Handled = true;
+            return;
+        }
+
         if (e.Key == Key.Delete || e.Key == Key.Back)
         {
             if (_selectedId.HasValue)
@@ -1255,20 +1304,137 @@ public partial class EditorWindow : Window
         }
     }
 
-    private void OnViewportPreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    private void OnWindowPreviewKeyUp(object sender, KeyEventArgs e)
     {
-        if ((Keyboard.Modifiers & ModifierKeys.Control) == 0)
+        if (e.Key == Key.Space && _isSpacePanMode)
+        {
+            _isSpacePanMode = false;
+            if (!_isPanning)
+            {
+                CanvasScrollViewer.Cursor = Cursors.Arrow;
+            }
+        }
+    }
+
+    private void OnWindowSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (_isFitMode && _imageWidth > 0 && _imageHeight > 0)
+        {
+            _ = Dispatcher.BeginInvoke(new Action(ZoomToFit), System.Windows.Threading.DispatcherPriority.Background);
+        }
+    }
+
+    private void OnViewportPreviewMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton == MouseButton.Middle
+            || (e.ChangedButton == MouseButton.Left && _isSpacePanMode))
+        {
+            _isPanning = true;
+            _panStartPoint = e.GetPosition(CanvasScrollViewer);
+            _panStartHOffset = CanvasScrollViewer.HorizontalOffset;
+            _panStartVOffset = CanvasScrollViewer.VerticalOffset;
+            CanvasScrollViewer.Cursor = Cursors.SizeAll;
+            CanvasScrollViewer.CaptureMouse();
+            e.Handled = true;
+        }
+    }
+
+    private void OnViewportPreviewMouseMove(object sender, MouseEventArgs e)
+    {
+        if (!_isPanning)
         {
             return;
         }
 
-        double factor = e.Delta > 0 ? 1.12 : 1.0 / 1.12;
-        SetZoom(_zoom * factor);
+        Point current = e.GetPosition(CanvasScrollViewer);
+        double dx = current.X - _panStartPoint.X;
+        double dy = current.Y - _panStartPoint.Y;
+        CanvasScrollViewer.ScrollToHorizontalOffset(_panStartHOffset - dx);
+        CanvasScrollViewer.ScrollToVerticalOffset(_panStartVOffset - dy);
         e.Handled = true;
     }
 
+    private void OnViewportPreviewMouseUp(object sender, MouseButtonEventArgs e)
+    {
+        if (_isPanning && (e.ChangedButton == MouseButton.Middle || e.ChangedButton == MouseButton.Left))
+        {
+            _isPanning = false;
+            if (CanvasScrollViewer.IsMouseCaptured)
+            {
+                CanvasScrollViewer.ReleaseMouseCapture();
+            }
+
+            CanvasScrollViewer.Cursor = _isSpacePanMode ? Cursors.Hand : Cursors.Arrow;
+            e.Handled = true;
+        }
+    }
+
+    private void OnViewportPreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        bool shift = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+        bool alt = (Keyboard.Modifiers & ModifierKeys.Alt) != 0;
+
+        if (shift)
+        {
+            CanvasScrollViewer.ScrollToHorizontalOffset(CanvasScrollViewer.HorizontalOffset - e.Delta * 0.75);
+            e.Handled = true;
+            return;
+        }
+
+        if (alt)
+        {
+            CanvasScrollViewer.ScrollToVerticalOffset(CanvasScrollViewer.VerticalOffset - e.Delta * 0.75);
+            e.Handled = true;
+            return;
+        }
+
+        // Direct smooth zoom toward cursor (works with plain mouse wheel OR Ctrl + wheel!)
+        double factor = e.Delta > 0 ? 1.15 : 1.0 / 1.15;
+        Point cursorInViewport = e.GetPosition(CanvasScrollViewer);
+        Point cursorInImage = e.GetPosition(CanvasStage);
+        SetZoom(_zoom * factor, exitFitMode: true, anchorImagePoint: cursorInImage, anchorViewportPoint: cursorInViewport);
+        e.Handled = true;
+    }
+
+    private void OnZoomInClick(object sender, RoutedEventArgs e) => SetZoom(_zoom * 1.18, exitFitMode: true);
+    private void OnZoomOutClick(object sender, RoutedEventArgs e) => SetZoom(_zoom / 1.18, exitFitMode: true);
     private void OnZoomFitClick(object sender, RoutedEventArgs e) => ZoomToFit();
-    private void OnZoomActualClick(object sender, RoutedEventArgs e) => SetZoom(1.0);
+    private void OnZoomActualClick(object sender, RoutedEventArgs e) => SetZoom(1.0, exitFitMode: true);
+
+    private void OnZoomSliderValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_updatingZoomSlider || !IsLoaded)
+        {
+            return;
+        }
+
+        SetZoom(e.NewValue / 100.0, exitFitMode: true);
+    }
+
+    private void InitializeOptimalZoom()
+    {
+        if (_imageWidth <= 0 || _imageHeight <= 0)
+        {
+            return;
+        }
+
+        DpiScale dpi = VisualTreeHelper.GetDpi(this);
+        double nativeDipW = _imageWidth / Math.Max(0.5, dpi.DpiScaleX);
+        double nativeDipH = _imageHeight / Math.Max(0.5, dpi.DpiScaleY);
+
+        double availW = Math.Max(200, CanvasScrollViewer.ViewportWidth - 48);
+        double availH = Math.Max(160, CanvasScrollViewer.ViewportHeight - 48);
+
+        // Prefer razor-sharp 100% (1:1 physical pixels) whenever the capture fits in the viewport!
+        if (nativeDipW <= availW && nativeDipH <= availH)
+        {
+            SetZoom(1.0, exitFitMode: true);
+        }
+        else
+        {
+            ZoomToFit();
+        }
+    }
 
     private void ZoomToFit()
     {
@@ -1277,19 +1443,71 @@ public partial class EditorWindow : Window
             return;
         }
 
-        double availW = Math.Max(200, CanvasScrollViewer.ViewportWidth - 64);
-        double availH = Math.Max(160, CanvasScrollViewer.ViewportHeight - 64);
+        DpiScale dpi = VisualTreeHelper.GetDpi(this);
+        double nativeDipW = _imageWidth / Math.Max(0.5, dpi.DpiScaleX);
+        double nativeDipH = _imageHeight / Math.Max(0.5, dpi.DpiScaleY);
 
-        double fit = Math.Min(1.0, Math.Min(availW / _imageWidth, availH / _imageHeight));
-        SetZoom(fit);
+        double availW = Math.Max(200, CanvasScrollViewer.ViewportWidth - 48);
+        double availH = Math.Max(160, CanvasScrollViewer.ViewportHeight - 48);
+
+        double fit = Math.Min(1.0, Math.Min(availW / nativeDipW, availH / nativeDipH));
+        _isFitMode = true;
+        SetZoom(fit, exitFitMode: false);
     }
 
-    private void SetZoom(double zoom)
+    private void SetZoom(
+        double zoom,
+        bool exitFitMode = true,
+        Point? anchorImagePoint = null,
+        Point? anchorViewportPoint = null)
     {
-        _zoom = Math.Clamp(zoom, 0.2, 4.0);
-        StageZoomTransform.ScaleX = _zoom;
-        StageZoomTransform.ScaleY = _zoom;
-        StatusZoomText.Text = $"{Math.Round(_zoom * 100)}%";
+        if (exitFitMode)
+        {
+            _isFitMode = false;
+        }
+
+        _zoom = Math.Clamp(zoom, 0.2, 5.0);
+
+        // Snap cleanly to exact 100% when passing near 1.0 for guaranteed razor-sharp 1:1 pixels
+        if (Math.Abs(_zoom - 1.0) < 0.03)
+        {
+            _zoom = 1.0;
+        }
+
+        DpiScale dpi = VisualTreeHelper.GetDpi(this);
+        double effectiveScaleX = _zoom / Math.Max(0.5, dpi.DpiScaleX);
+        double effectiveScaleY = _zoom / Math.Max(0.5, dpi.DpiScaleY);
+
+        StageZoomTransform.ScaleX = effectiveScaleX;
+        StageZoomTransform.ScaleY = effectiveScaleY;
+
+        // Crisp 1:1 pixel sharpness at 100% and zoomed-in magnification; smooth anti-aliasing when zoomed out
+        var scalingMode = (_zoom >= 0.995 && _zoom <= 1.005) || _zoom >= 1.5
+            ? BitmapScalingMode.NearestNeighbor
+            : BitmapScalingMode.HighQuality;
+        RenderOptions.SetBitmapScalingMode(BaseCaptureImage, scalingMode);
+
+        double percent = Math.Round(_zoom * 100.0);
+        StatusZoomText.Text = $"{percent}%";
+
+        _updatingZoomSlider = true;
+        try
+        {
+            ZoomSlider.Value = Math.Clamp(percent, ZoomSlider.Minimum, ZoomSlider.Maximum);
+        }
+        finally
+        {
+            _updatingZoomSlider = false;
+        }
+
+        if (anchorImagePoint.HasValue && anchorViewportPoint.HasValue)
+        {
+            CanvasScrollViewer.UpdateLayout();
+            double targetH = anchorImagePoint.Value.X * effectiveScaleX - anchorViewportPoint.Value.X + 24.0;
+            double targetV = anchorImagePoint.Value.Y * effectiveScaleY - anchorViewportPoint.Value.Y + 24.0;
+            CanvasScrollViewer.ScrollToHorizontalOffset(Math.Max(0, targetH));
+            CanvasScrollViewer.ScrollToVerticalOffset(Math.Max(0, targetV));
+        }
     }
 
     private void OnWindowClosing(object? sender, System.ComponentModel.CancelEventArgs e)
