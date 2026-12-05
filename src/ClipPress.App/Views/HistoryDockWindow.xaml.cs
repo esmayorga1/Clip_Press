@@ -17,13 +17,12 @@ using Microsoft.Win32;
 namespace ClipPress.App.Views;
 
 /// <summary>
-/// Bottom persistent capture history dock allowing instant recovery, non-destructive re-editing,
+/// Compact corner popup tray (Screenpresso-style) allowing instant recovery, non-destructive re-editing,
 /// individual or group selection, dual-format Ctrl+C copying, and drag-and-drop to folders/Drive.
 /// </summary>
 public partial class HistoryDockWindow : Window
 {
-    private const string DefaultHintText =
-        "Clic: seleccionar   •   Checkbox / Ctrl+Clic: selección grupal   •   Doble clic: editar   •   Ctrl+C: copiar para Word, carpeta o Drive";
+    private const string DefaultHintText = "Doble clic: editar  •  Checkbox: grupo  •  Ctrl+C: copiar";
 
     private readonly ICaptureRepository _repository;
     private readonly SmartClipboardService _clipboardService;
@@ -33,6 +32,7 @@ public partial class HistoryDockWindow : Window
     private readonly HashSet<string> _selectedIds = new(StringComparer.Ordinal);
     private readonly Dictionary<string, CardVisualRefs> _cardVisuals = new(StringComparer.Ordinal);
 
+    private bool _hasCustomPosition;
     private int _lastClickedIndex = -1;
     private Point _dragOrigin;
     private bool _dragArmed;
@@ -55,7 +55,7 @@ public partial class HistoryDockWindow : Window
             ResetFeedbackText();
         };
 
-        Loaded += (_, _) => PositionAtBottomCenter();
+        Loaded += (_, _) => PositionAtBottomRightCorner();
         SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
         Closed += (_, _) => SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
     }
@@ -68,7 +68,11 @@ public partial class HistoryDockWindow : Window
             return;
         }
 
-        PositionAtBottomCenter();
+        if (!_hasCustomPosition)
+        {
+            PositionAtBottomRightCorner();
+        }
+
         Show();
         Activate();
         await RefreshCapturesAsync();
@@ -76,7 +80,11 @@ public partial class HistoryDockWindow : Window
 
     public async Task ShowAndRefreshAsync(string? highlightCaptureId = null)
     {
-        PositionAtBottomCenter();
+        if (!_hasCustomPosition)
+        {
+            PositionAtBottomRightCorner();
+        }
+
         if (!IsVisible)
         {
             Show();
@@ -99,7 +107,6 @@ public partial class HistoryDockWindow : Window
         }
         else
         {
-            // Keep existing selection only for captures that still exist
             var validIds = new HashSet<string>(_items.Select(i => i.Id), StringComparer.Ordinal);
             _selectedIds.RemoveWhere(id => !validIds.Contains(id));
         }
@@ -108,23 +115,31 @@ public partial class HistoryDockWindow : Window
         UpdateSelectionUi();
     }
 
-    private void PositionAtBottomCenter()
+    private void PositionAtBottomRightCorner()
     {
         Rect workArea = SystemParameters.WorkArea;
-        double targetWidth = Math.Clamp(workArea.Width * 0.84, 720, 1460);
-        Width = Math.Min(targetWidth, workArea.Width - 16);
-        Left = workArea.Left + (workArea.Width - Width) / 2.0;
-        Top = workArea.Bottom - Height;
+        Left = workArea.Right - Width - 6;
+        Top = workArea.Bottom - Height - 4;
     }
 
     private void OnDisplaySettingsChanged(object? sender, EventArgs e)
     {
-        _ = Dispatcher.BeginInvoke(new Action(PositionAtBottomCenter));
+        _hasCustomPosition = false;
+        _ = Dispatcher.BeginInvoke(new Action(PositionAtBottomRightCorner));
+    }
+
+    private void OnHeaderMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ButtonState == MouseButtonState.Pressed)
+        {
+            _hasCustomPosition = true;
+            DragMove();
+        }
     }
 
     private void RebuildCaptureCards()
     {
-        CapturesStripPanel.Children.Clear();
+        CapturesGridPanel.Children.Clear();
         _cardVisuals.Clear();
 
         EmptyStatePanel.Visibility = _items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -135,7 +150,7 @@ public partial class HistoryDockWindow : Window
             int index = i;
             var card = BuildCaptureCard(item, index, out var refs);
             _cardVisuals[item.Id] = refs;
-            CapturesStripPanel.Children.Add(card);
+            CapturesGridPanel.Children.Add(card);
         }
     }
 
@@ -143,10 +158,10 @@ public partial class HistoryDockWindow : Window
     {
         var cardBorder = new Border
         {
-            Width = 172,
-            Height = 148,
-            Margin = new Thickness(5, 4, 5, 4),
-            CornerRadius = new CornerRadius(10),
+            Width = 156,
+            Height = 126,
+            Margin = new Thickness(4),
+            CornerRadius = new CornerRadius(8),
             Background = new SolidColorBrush(Color.FromRgb(32, 37, 47)),
             BorderThickness = new Thickness(2),
             BorderBrush = new SolidColorBrush(Color.FromArgb(35, 255, 255, 255)),
@@ -156,18 +171,17 @@ public partial class HistoryDockWindow : Window
 
         var grid = new Grid();
         grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(40) });
+        grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(34) });
 
-        // Thumbnail preview area
         var thumbHost = new Grid
         {
-            Margin = new Thickness(5, 5, 5, 3),
+            Margin = new Thickness(4, 4, 4, 2),
             ClipToBounds = true
         };
 
         var thumbBg = new Border
         {
-            CornerRadius = new CornerRadius(6),
+            CornerRadius = new CornerRadius(5),
             Background = new SolidColorBrush(Color.FromRgb(18, 21, 27)),
             ClipToBounds = true
         };
@@ -182,12 +196,11 @@ public partial class HistoryDockWindow : Window
         thumbBg.Child = thumbImg;
         thumbHost.Children.Add(thumbBg);
 
-        // Top-left selection checkbox (easy one-handed multi-select!)
         var checkBox = new CheckBox
         {
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Top,
-            Margin = new Thickness(5, 5, 0, 0),
+            Margin = new Thickness(4, 4, 0, 0),
             IsChecked = _selectedIds.Contains(item.Id),
             Focusable = false,
             ToolTip = "Incluir en selección grupal"
@@ -209,24 +222,23 @@ public partial class HistoryDockWindow : Window
         };
         thumbHost.Children.Add(checkBox);
 
-        // Top-right annotation count badge (when capture has editable layers)
         if (item.AnnotationCount > 0)
         {
             var annBadge = new Border
             {
                 HorizontalAlignment = HorizontalAlignment.Right,
                 VerticalAlignment = VerticalAlignment.Top,
-                Margin = new Thickness(0, 5, 5, 0),
+                Margin = new Thickness(0, 4, 4, 0),
                 Background = new SolidColorBrush(Color.FromArgb(220, 229, 57, 53)),
-                CornerRadius = new CornerRadius(8),
-                Padding = new Thickness(6, 1.5, 6, 1.5),
+                CornerRadius = new CornerRadius(7),
+                Padding = new Thickness(5, 1, 5, 1),
                 IsHitTestVisible = false,
                 Child = new TextBlock
                 {
                     Text = $"✎ {item.AnnotationCount}",
                     Foreground = Brushes.White,
                     FontFamily = new FontFamily("Segoe UI"),
-                    FontSize = 10,
+                    FontSize = 9.5,
                     FontWeight = FontWeights.Bold
                 }
             };
@@ -236,10 +248,9 @@ public partial class HistoryDockWindow : Window
         Grid.SetRow(thumbHost, 0);
         grid.Children.Add(thumbHost);
 
-        // Metadata footer
         var footer = new StackPanel
         {
-            Margin = new Thickness(8, 2, 8, 4),
+            Margin = new Thickness(6, 1, 6, 3),
             VerticalAlignment = VerticalAlignment.Center
         };
 
@@ -252,18 +263,18 @@ public partial class HistoryDockWindow : Window
             Text = title,
             Foreground = new SolidColorBrush(Color.FromRgb(240, 243, 248)),
             FontFamily = new FontFamily("Segoe UI"),
-            FontSize = 11.5,
+            FontSize = 10.5,
             FontWeight = FontWeights.Medium,
             TextTrimming = TextTrimming.CharacterEllipsis
         });
 
-        string localTime = item.CreatedAtUtc.ToLocalTime().ToString("dd/MM HH:mm");
+        string localTime = item.CreatedAtUtc.ToLocalTime().ToString("HH:mm");
         footer.Children.Add(new TextBlock
         {
-            Text = $"{localTime}  •  {item.Width}×{item.Height}",
+            Text = $"{localTime} • {item.Width}×{item.Height}",
             Foreground = new SolidColorBrush(Color.FromRgb(154, 164, 181)),
             FontFamily = new FontFamily("Consolas"),
-            FontSize = 10
+            FontSize = 9.5
         });
 
         Grid.SetRow(footer, 1);
@@ -271,7 +282,6 @@ public partial class HistoryDockWindow : Window
 
         cardBorder.Child = grid;
 
-        // Interactions: click, Ctrl+Click, Shift+Click, Double-Click, Drag-Drop
         cardBorder.MouseLeftButtonDown += (_, e) =>
         {
             if (e.ClickCount >= 2)
@@ -305,7 +315,6 @@ public partial class HistoryDockWindow : Window
         };
 
         cardBorder.MouseLeftButtonUp += (_, _) => _dragArmed = false;
-
         cardBorder.ContextMenu = BuildCardContextMenu(item);
 
         refs = new CardVisualRefs(cardBorder, checkBox);
@@ -440,19 +449,15 @@ public partial class HistoryDockWindow : Window
         int total = _items.Count;
         int sel = _selectedIds.Count;
 
-        CountBadgeText.Text = sel > 0
-            ? $"{sel} de {total} selec."
-            : (total == 1 ? "1 captura" : $"{total} capturas");
+        CountBadgeText.Text = sel > 0 ? $"{sel}/{total}" : total.ToString();
 
         CopyButton.IsEnabled = sel > 0;
-        CopyButton.Content = sel > 1
-            ? $"Copiar grupo ({sel})"
-            : "Copiar (Ctrl+C)";
+        CopyButton.Content = sel > 1 ? $"Copiar ({sel})" : "Copiar";
 
         EditButton.IsEnabled = sel == 1;
         DeleteButton.IsEnabled = sel > 0;
         SelectAllButton.IsEnabled = total > 0;
-        SelectAllButton.Content = (total > 0 && sel == total) ? "Deselec." : "Sel. todo";
+        SelectAllButton.Content = (total > 0 && sel == total) ? "Ning." : "Todo";
     }
 
     private List<CaptureItem> GetSelectedItems() =>
@@ -471,19 +476,17 @@ public partial class HistoryDockWindow : Window
             if (selected.Count == 1)
             {
                 _clipboardService.CopySingleCapture(selected[0]);
-                ShowFeedback(
-                    "✓ 1 captura copiada — Pega con Ctrl+V en Word (imagen) o en Drive / carpeta (archivo .png)");
+                ShowFeedback("✓ Copiada — Ctrl+V en Word, carpeta o Drive");
             }
             else
             {
                 _clipboardService.CopyMultipleCaptures(selected);
-                ShowFeedback(
-                    $"✓ {selected.Count} capturas copiadas como grupo — Pega con Ctrl+V en Google Drive o cualquier carpeta");
+                ShowFeedback($"✓ {selected.Count} copiadas — Ctrl+V en carpeta o Drive");
             }
         }
         catch (Exception ex)
         {
-            ShowFeedback($"Error al copiar al portapapeles: {ex.Message}", isError: true);
+            ShowFeedback($"Error al copiar: {ex.Message}", isError: true);
         }
     }
 
@@ -499,8 +502,8 @@ public partial class HistoryDockWindow : Window
         {
             var confirm = MessageBox.Show(
                 this,
-                $"¿Eliminar las {selected.Count} capturas seleccionadas de la bandeja?",
-                "ClipPress — Eliminar capturas",
+                $"¿Eliminar las {selected.Count} capturas seleccionadas?",
+                "ClipPress — Eliminar",
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Warning);
 
@@ -582,13 +585,6 @@ public partial class HistoryDockWindow : Window
     private async void OnDeleteSelectedClick(object sender, RoutedEventArgs e) => await DeleteSelectedAsync();
 
     private void OnHideClick(object sender, RoutedEventArgs e) => Hide();
-
-    private void OnStripPreviewMouseWheel(object sender, MouseWheelEventArgs e)
-    {
-        double targetOffset = ThumbScrollViewer.HorizontalOffset - (e.Delta * 0.75);
-        ThumbScrollViewer.ScrollToHorizontalOffset(Math.Max(0, targetOffset));
-        e.Handled = true;
-    }
 
     private void OnWindowPreviewKeyDown(object sender, KeyEventArgs e)
     {

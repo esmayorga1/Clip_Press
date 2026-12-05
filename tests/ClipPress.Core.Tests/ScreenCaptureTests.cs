@@ -9,6 +9,21 @@ namespace ClipPress.Core.Tests;
 public sealed class ScreenCaptureTests
 {
     [Fact]
+    public void ScreenCaptureService_CaptureRegionAsPng_ProducesValidPngWithoutEnumErrors()
+    {
+        var service = new ScreenCaptureService();
+        byte[] pngBytes = service.CaptureRegionAsPng(new PixelRect(0, 0, 48, 36));
+
+        Assert.NotNull(pngBytes);
+        Assert.True(pngBytes.Length > 0);
+
+        using var ms = new MemoryStream(pngBytes);
+        using var img = new Bitmap(ms);
+        Assert.Equal(48, img.Width);
+        Assert.Equal(36, img.Height);
+    }
+
+    [Fact]
     public void FrozenScreenSnapshot_CropsNegativeMultiMonitorCoordinatesAndGeneratesThumbnail()
     {
         var virtualBounds = new PixelRect(-1920, 0, 3840, 1080);

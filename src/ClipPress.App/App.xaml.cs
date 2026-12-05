@@ -85,6 +85,11 @@ public partial class App : Application
         _trayIconService.ShowNotification(
             "ClipPress activo",
             $"Acerca el cursor al borde superior o presiona {captureShortcut} para capturar.");
+
+        if (e.Args.Any(a => string.Equals(a, "--show-history", StringComparison.OrdinalIgnoreCase)))
+        {
+            _ = _historyDockWindow.ShowAndRefreshAsync();
+        }
     }
 
     private void SetTopDockVisibility(bool visible)

@@ -25,6 +25,7 @@ public partial class TopDockWindow : Window
     private bool _isExpanded;
     private bool _isSuppressed;
     private DateTime? _cursorLeftAtUtc;
+    private DateTime? _peekUntilUtc;
 
     public event EventHandler? CaptureClicked;
     public event EventHandler? HistoryClicked;
@@ -98,6 +99,18 @@ public partial class TopDockWindow : Window
     {
         RepositionToPrimaryTopCenter();
         _cursorPollTimer.Start();
+        PeekBriefly(TimeSpan.FromSeconds(2.8));
+    }
+
+    public void PeekBriefly(TimeSpan duration)
+    {
+        if (_isSuppressed || !IsVisible)
+        {
+            return;
+        }
+
+        _peekUntilUtc = DateTime.UtcNow + duration;
+        AnimateDock(expand: true);
     }
 
     private void OnClosed(object? sender, EventArgs e)
@@ -143,8 +156,9 @@ public partial class TopDockWindow : Window
             isExpanded: _isExpanded);
 
         bool contextMenuOpen = DockPanel.ContextMenu?.IsOpen == true;
+        bool isPeeking = _peekUntilUtc.HasValue && DateTime.UtcNow < _peekUntilUtc.Value;
 
-        if (inZone || contextMenuOpen)
+        if (inZone || contextMenuOpen || isPeeking)
         {
             _cursorLeftAtUtc = null;
             if (!_isExpanded)
@@ -154,6 +168,7 @@ public partial class TopDockWindow : Window
         }
         else if (_isExpanded)
         {
+            _peekUntilUtc = null;
             _cursorLeftAtUtc ??= DateTime.UtcNow;
             if (DateTime.UtcNow - _cursorLeftAtUtc.Value >= CollapseGraceDelay)
             {
