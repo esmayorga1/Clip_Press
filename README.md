@@ -1,6 +1,6 @@
-# ClipPress v1.0.0
+# ClipPress v1.1.0
 
-Aplicación nativa de escritorio para Windows (C# / .NET 6 WPF) enfocada **exclusivamente en la captura de pantallas**, edición vectorial no destructiva y portapapeles inteligente dual.
+Aplicación nativa de escritorio para Windows (C# / .NET 6 WPF) enfocada **exclusivamente en la captura de pantallas**, edición vectorial no destructiva, portapapeles inteligente dual y **control universal por agentes de IA (MCP + CLI JSON + Skill)**.
 
 ## Características v1.0.0
 
@@ -14,6 +14,10 @@ Aplicación nativa de escritorio para Windows (C# / .NET 6 WPF) enfocada **exclu
 5. **Portapapeles Inteligente Dual (Individual y Grupal)**:
    - **Individual (`Ctrl+C` en 1 captura)**: coloca simultáneamente `Bitmap` + `PNG` + `FileDrop` (`CF_HDROP`) + `Preferred DropEffect = Copy`. Pega con `Ctrl+V` en Word/Docs/WhatsApp (imagen) **o** directamente en cualquier carpeta / Google Drive (archivo `.png`) sin buscar el archivo en disco.
    - **Grupal (`Ctrl+C` en varias capturas)**: coloca todos los `.png` seleccionados en `CF_HDROP` para pegar/subir el lote completo con un solo `Ctrl+V`.
+6. **Control por Agentes de IA (`Antigravity`, `Codex`, `OpenClaw`, `Claude Code`, `Cursor`)**:
+   - **Servidor MCP nativo (`ClipPress.Cli.exe mcp`)** sobre `stdio` JSON-RPC 2.0 (9 herramientas + 3 recursos).
+   - **CLI JSON determinista (`ClipPress.Cli.exe`)** para listar ventanas, capturar, anotar flujos paso a paso por lotes (`1, 2, 3...`, cuadros, flechas, texto), copiar y controlar la GUI viva vía Named Pipe IPC (`ClipPress_IPC_v1`).
+   - **Skill universal**: [`.agents/skills/clippress/SKILL.md`](.agents/skills/clippress/SKILL.md), [`AGENTS.md`](AGENTS.md) y guía multi-agente [`docs/AI_AGENTS.md`](docs/AI_AGENTS.md).
 
 ## Atajos de Teclado
 
@@ -56,6 +60,8 @@ Las capturas no destructivas se almacenan en `%LocalAppData%\ClipPress\Captures\
 
 ## Documentación
 
+- [Integración con Agentes de IA (Antigravity, Codex, OpenClaw, Claude Code, Cursor)](docs/AI_AGENTS.md)
+- [Skill portable del agente](.agents/skills/clippress/SKILL.md)
 - [Arquitectura y decisiones técnicas](docs/ARCHITECTURE.md)
 - [Hoja de ruta por hitos](docs/ROADMAP.md)
 - [Registro de cambios](CHANGELOG.md)
