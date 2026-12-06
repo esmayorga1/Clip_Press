@@ -187,6 +187,7 @@
         <!-- Main Scrollable Canvas Viewport -->
         <ScrollViewer x:Name="CanvasScrollViewer"
                       Grid.Row="1"
+                      Focusable="False"
                       HorizontalScrollBarVisibility="Auto"
                       VerticalScrollBarVisibility="Auto"
                       Background="#FF0E1015"
@@ -233,21 +234,42 @@
                         <!-- Inline Text Input Overlay (appears only while creating/editing text) -->
                         <Canvas x:Name="InlineEditorCanvas"
                                 ClipToBounds="False">
-                            <TextBox x:Name="InlineTextBox"
-                                     Visibility="Collapsed"
-                                     MinWidth="90"
-                                     Padding="8,5"
-                                     AcceptsReturn="True"
-                                     FontFamily="Segoe UI"
-                                     FontWeight="Bold"
-                                     FontSize="18"
-                                     Foreground="White"
-                                     Background="#E61E1E1E"
-                                     BorderBrush="{StaticResource AccentBrush}"
-                                     BorderThickness="1.5"
-                                     CaretBrush="White"
-                                     PreviewKeyDown="OnInlineTextBoxPreviewKeyDown"
-                                     LostFocus="OnInlineTextBoxLostFocus"/>
+                            <StackPanel x:Name="InlineTextContainer"
+                                        Orientation="Horizontal"
+                                        Visibility="Collapsed">
+                                <TextBox x:Name="InlineTextBox"
+                                         MinWidth="130"
+                                         MaxWidth="520"
+                                         Padding="8,5"
+                                         AcceptsReturn="True"
+                                         TextWrapping="Wrap"
+                                         FontFamily="Segoe UI"
+                                         FontWeight="Bold"
+                                         FontSize="20"
+                                         Foreground="White"
+                                         Background="#E61E1E1E"
+                                         BorderBrush="{StaticResource AccentBrush}"
+                                         BorderThickness="1.5"
+                                         CaretBrush="White"
+                                         PreviewKeyDown="OnInlineTextBoxPreviewKeyDown"
+                                         LostKeyboardFocus="OnInlineTextBoxLostFocus"/>
+                                <Button x:Name="InlineTextConfirmButton"
+                                        Style="{StaticResource PrimaryDockButtonStyle}"
+                                        Content="✓"
+                                        Padding="8,4"
+                                        Margin="4,0,0,0"
+                                        VerticalAlignment="Top"
+                                        Click="OnInlineTextConfirmClick"
+                                        ToolTip="Confirmar texto (Enter)"/>
+                                <Button x:Name="InlineTextCancelButton"
+                                        Style="{StaticResource SecondaryDockButtonStyle}"
+                                        Content="✕"
+                                        Padding="7,4"
+                                        Margin="3,0,0,0"
+                                        VerticalAlignment="Top"
+                                        Click="OnInlineTextCancelClick"
+                                        ToolTip="Cancelar (Esc)"/>
+                            </StackPanel>
                         </Canvas>
                     </Grid>
                 </Border>

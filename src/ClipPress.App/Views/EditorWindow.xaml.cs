@@ -88,6 +88,9 @@ public partial class EditorWindow : Window
     private TextAnnotation? _editingTextAnnotation;
     private bool _isNewInlineText;
     private bool _committingInlineText;
+    private DateTime _inlineEditOpenedAtUtc;
+
+    private bool IsInlineTextOpen => InlineTextContainer.Visibility == Visibility.Visible;
 
     private bool _hasUnsavedChanges;
     private double _zoom = 1.0;
@@ -235,6 +238,19 @@ public partial class EditorWindow : Window
         _activeColorHex = hex;
         HighlightActiveColorSwatch();
 
+        if (IsInlineTextOpen)
+        {
+            InlineTextBox.Foreground = ToWpfBrush(hex);
+            InlineTextBox.Background = ToWpfBrush(IsDarkColor(hex) ? "#E0FFFFFF" : "#CC171A21");
+            if (_editingTextAnnotation is not null)
+            {
+                _editingTextAnnotation.StrokeColorHex = hex;
+                _editingTextAnnotation.BackgroundColorHex = IsDarkColor(hex) ? "#E0FFFFFF" : "#CC171A21";
+            }
+
+            return;
+        }
+
         var selected = GetSelectedItem();
         if (selected is not null)
         {
@@ -332,6 +348,17 @@ public partial class EditorWindow : Window
             _ => SizePreset.Medium
         };
 
+        if (IsInlineTextOpen)
+        {
+            InlineTextBox.FontSize = GetTextFontSize();
+            if (_editingTextAnnotation is not null)
+            {
+                _editingTextAnnotation.FontSize = GetTextFontSize();
+            }
+
+            return;
+        }
+
         var selected = GetSelectedItem();
         if (selected is not null)
         {
@@ -380,9 +407,10 @@ public partial class EditorWindow : Window
 
     private void OnCanvasMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        if (InlineTextBox.Visibility == Visibility.Visible)
+        if (IsInlineTextOpen)
         {
             CommitInlineTextIfOpen();
+            e.Handled = true;
             return;
         }
 
@@ -390,7 +418,7 @@ public partial class EditorWindow : Window
 
         if (_activeTool == EditorTool.Select)
         {
-            HandleSelectMouseDown(pt, e.ClickCount);
+            HandleSelectMouseDown(pt, e.ClickCount, e);
             return;
         }
 
@@ -409,11 +437,13 @@ public partial class EditorWindow : Window
             MarkDirty();
             RedrawAll();
             UpdateToolbarState();
+            e.Handled = true;
             return;
         }
 
         if (_activeTool == EditorTool.Text)
         {
+            e.Handled = true;
             BeginInlineTextEdit(existing: null, position: pt);
             return;
         }
@@ -462,7 +492,7 @@ public partial class EditorWindow : Window
         }
     }
 
-    private void HandleSelectMouseDown(Point pt, int clickCount)
+    private void HandleSelectMouseDown(Point pt, int clickCount, MouseButtonEventArgs e)
     {
         // 1. Check resize / endpoint handles of currently selected item first.
         var currentSelected = GetSelectedItem();
@@ -496,6 +526,7 @@ public partial class EditorWindow : Window
         // Double-click on Text re-opens inline editing directly on canvas!
         if (clickCount >= 2 && hit is TextAnnotation textAnn)
         {
+            e.Handled = true;
             BeginInlineTextEdit(textAnn, new Point(textAnn.X, textAnn.Y));
             return;
         }
@@ -672,6 +703,10 @@ public partial class EditorWindow : Window
     {
         _editingTextAnnotation = existing;
         _isNewInlineText = existing is null;
+        _inlineEditOpenedAtUtc = DateTime.UtcNow;
+
+        double targetX;
+        double targetY;
 
         if (existing is not null)
         {
@@ -679,8 +714,8 @@ public partial class EditorWindow : Window
             InlineTextBox.FontSize = existing.FontSize;
             InlineTextBox.Foreground = ToWpfBrush(existing.StrokeColorHex);
             InlineTextBox.Background = ToWpfBrush(existing.BackgroundColorHex, "#CC171A21");
-            Canvas.SetLeft(InlineTextBox, existing.X);
-            Canvas.SetTop(InlineTextBox, existing.Y);
+            targetX = existing.X;
+            targetY = existing.Y;
         }
         else
         {
@@ -688,17 +723,31 @@ public partial class EditorWindow : Window
             InlineTextBox.FontSize = GetTextFontSize();
             InlineTextBox.Foreground = ToWpfBrush(_activeColorHex);
             InlineTextBox.Background = ToWpfBrush(IsDarkColor(_activeColorHex) ? "#E0FFFFFF" : "#CC171A21");
-            Canvas.SetLeft(InlineTextBox, position.X);
-            Canvas.SetTop(InlineTextBox, position.Y);
+            targetX = Math.Clamp(position.X, 4, Math.Max(4, _imageWidth - 180));
+            targetY = Math.Clamp(position.Y, 4, Math.Max(4, _imageHeight - 44));
         }
 
-        InlineTextBox.Visibility = Visibility.Visible;
-        InlineTextBox.Focus();
-        InlineTextBox.SelectAll();
+        Canvas.SetLeft(InlineTextContainer, targetX);
+        Canvas.SetTop(InlineTextContainer, targetY);
+        InlineTextContainer.Visibility = Visibility.Visible;
+        RedrawAll();
+
+        _ = Dispatcher.BeginInvoke(new Action(() =>
+        {
+            if (IsInlineTextOpen)
+            {
+                InlineTextBox.Focus();
+                Keyboard.Focus(InlineTextBox);
+                InlineTextBox.SelectAll();
+            }
+        }), System.Windows.Threading.DispatcherPriority.Input);
     }
 
     private void OnInlineTextBoxPreviewKeyDown(object sender, KeyEventArgs e)
     {
+        bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
+        bool shift = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+
         if (e.Key == Key.Escape)
         {
             CancelInlineTextEdit();
@@ -706,21 +755,61 @@ public partial class EditorWindow : Window
             return;
         }
 
-        if (e.Key == Key.Enter && (Keyboard.Modifiers & ModifierKeys.Shift) == 0)
+        if (ctrl && e.Key == Key.S)
+        {
+            CommitInlineTextIfOpen();
+            _ = SaveNonDestructiveAsync(copyAfterSave: false);
+            e.Handled = true;
+            return;
+        }
+
+        if (ctrl && shift && e.Key == Key.C)
+        {
+            CommitInlineTextIfOpen();
+            _ = SaveNonDestructiveAsync(copyAfterSave: true);
+            e.Handled = true;
+            return;
+        }
+
+        if (e.Key == Key.Enter && !shift)
         {
             CommitInlineTextIfOpen();
             e.Handled = true;
         }
     }
 
-    private void OnInlineTextBoxLostFocus(object sender, RoutedEventArgs e)
+    private void OnInlineTextConfirmClick(object sender, RoutedEventArgs e)
     {
+        CommitInlineTextIfOpen();
+    }
+
+    private void OnInlineTextCancelClick(object sender, RoutedEventArgs e)
+    {
+        CancelInlineTextEdit();
+    }
+
+    private void OnInlineTextBoxLostFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        // Ignore stray focus bounces right when opening the inline editor from a canvas click.
+        if ((DateTime.UtcNow - _inlineEditOpenedAtUtc).TotalMilliseconds < 180)
+        {
+            _ = Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (IsInlineTextOpen)
+                {
+                    InlineTextBox.Focus();
+                    Keyboard.Focus(InlineTextBox);
+                }
+            }), System.Windows.Threading.DispatcherPriority.Input);
+            return;
+        }
+
         CommitInlineTextIfOpen();
     }
 
     private void CommitInlineTextIfOpen()
     {
-        if (_committingInlineText || InlineTextBox.Visibility != Visibility.Visible)
+        if (_committingInlineText || !IsInlineTextOpen)
         {
             return;
         }
@@ -729,10 +818,10 @@ public partial class EditorWindow : Window
         try
         {
             string value = (InlineTextBox.Text ?? string.Empty).Trim();
-            double x = Canvas.GetLeft(InlineTextBox);
-            double y = Canvas.GetTop(InlineTextBox);
+            double x = Canvas.GetLeft(InlineTextContainer);
+            double y = Canvas.GetTop(InlineTextContainer);
 
-            InlineTextBox.Visibility = Visibility.Collapsed;
+            InlineTextContainer.Visibility = Visibility.Collapsed;
 
             if (_isNewInlineText)
             {
@@ -765,7 +854,7 @@ public partial class EditorWindow : Window
                     _selectedId = null;
                     MarkDirty();
                 }
-                else if (!string.Equals(_editingTextAnnotation.Text, value, StringComparison.Ordinal))
+                else
                 {
                     PushUndoSnapshot();
                     _editingTextAnnotation.Text = value;
@@ -786,7 +875,7 @@ public partial class EditorWindow : Window
 
     private void CancelInlineTextEdit()
     {
-        InlineTextBox.Visibility = Visibility.Collapsed;
+        InlineTextContainer.Visibility = Visibility.Collapsed;
         _editingTextAnnotation = null;
         _isNewInlineText = false;
         RedrawAll();
@@ -798,7 +887,7 @@ public partial class EditorWindow : Window
 
         foreach (var item in _document.Items.OrderBy(i => i.ZIndex))
         {
-            if (ReferenceEquals(item, _editingTextAnnotation) && InlineTextBox.Visibility == Visibility.Visible)
+            if (ReferenceEquals(item, _editingTextAnnotation) && IsInlineTextOpen)
             {
                 continue;
             }
@@ -1187,13 +1276,29 @@ public partial class EditorWindow : Window
 
     private void OnWindowPreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (InlineTextBox.Visibility == Visibility.Visible)
+        bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
+        bool shift = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+
+        if (ctrl && e.Key == Key.S)
         {
+            CommitInlineTextIfOpen();
+            _ = SaveNonDestructiveAsync(copyAfterSave: false);
+            e.Handled = true;
             return;
         }
 
-        bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
-        bool shift = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+        if (ctrl && shift && e.Key == Key.C)
+        {
+            CommitInlineTextIfOpen();
+            _ = SaveNonDestructiveAsync(copyAfterSave: true);
+            e.Handled = true;
+            return;
+        }
+
+        if (IsInlineTextOpen)
+        {
+            return;
+        }
 
         if (ctrl && e.Key == Key.Z)
         {
@@ -1205,20 +1310,6 @@ public partial class EditorWindow : Window
         if (ctrl && e.Key == Key.Y)
         {
             PerformRedo();
-            e.Handled = true;
-            return;
-        }
-
-        if (ctrl && e.Key == Key.S)
-        {
-            _ = SaveNonDestructiveAsync(copyAfterSave: false);
-            e.Handled = true;
-            return;
-        }
-
-        if (ctrl && shift && e.Key == Key.C)
-        {
-            _ = SaveNonDestructiveAsync(copyAfterSave: true);
             e.Handled = true;
             return;
         }

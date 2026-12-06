@@ -114,4 +114,43 @@ public sealed class AnnotationRendererAndGeometryTests
         Assert.Equal(arrow.Id, AnnotationGeometryHelper.HitTestTopmost(doc, 250, 202)?.Id);
         Assert.Null(AnnotationGeometryHelper.HitTestTopmost(doc, 500, 500));
     }
+
+    [Fact]
+    public void RenderBytesToPng_RendersMultilineSpanishTextCleanly()
+    {
+        byte[] basePng;
+        using (var bmp = new Bitmap(400, 200, PixelFormat.Format32bppArgb))
+        {
+            using (var g = Graphics.FromImage(bmp))
+            {
+                g.Clear(Color.White);
+            }
+
+            using var ms = new MemoryStream();
+            bmp.Save(ms, ImageFormat.Png);
+            basePng = ms.ToArray();
+        }
+
+        var doc = new AnnotationDocument { CanvasWidth = 400, CanvasHeight = 200 };
+        doc.Items.Add(new TextAnnotation
+        {
+            X = 30,
+            Y = 40,
+            Text = "Atención:\nBotón guardar",
+            FontSize = 20.0,
+            IsBold = true,
+            StrokeColorHex = "#FFFFFFFF",
+            BackgroundColorHex = "#CC171A21",
+            ZIndex = 1
+        });
+
+        var renderer = new GdiAnnotationRenderer();
+        byte[] rendered = renderer.RenderBytesToPng(basePng, doc);
+
+        using var outMs = new MemoryStream(rendered);
+        using var outImg = new Bitmap(outMs);
+        // Inside the dark pill background near (35, 45) should no longer be pure white
+        Color pillPixel = outImg.GetPixel(35, 45);
+        Assert.True(pillPixel.R < 100 && pillPixel.G < 100 && pillPixel.B < 100);
+    }
 }
