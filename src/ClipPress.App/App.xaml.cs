@@ -10,6 +10,7 @@ using ClipPress.Core.Interfaces;
 using ClipPress.Core.Models;
 using ClipPress.Infrastructure.Capture;
 using ClipPress.Infrastructure.Clipboard;
+using ClipPress.Infrastructure.Ipc;
 using ClipPress.Infrastructure.Rendering;
 using ClipPress.Infrastructure.Storage;
 using ClipPress.Infrastructure.Win32;
@@ -35,6 +36,7 @@ public partial class App : Application
     private TrayIconService? _trayIconService;
     private TopDockWindow? _topDockWindow;
     private HistoryDockWindow? _historyDockWindow;
+    private ClipPressIpcServer? _ipcServer;
     private bool _isCapturing;
 
     protected override void OnStartup(StartupEventArgs e)
@@ -99,6 +101,9 @@ public partial class App : Application
         _historyDockWindow.EditCaptureRequested += (_, item) => OpenEditorForCapture(item);
 
         _topDockWindow.Show();
+        _ipcServer = new ClipPressIpcServer(HandleIpcRequestAsync);
+        _ipcServer.Start();
+
         _trayIconService.ShowNotification(
             "ClipPress activo",
             $"Acerca el cursor al borde superior o presiona {captureShortcut} para capturar.");
@@ -261,8 +266,70 @@ public partial class App : Application
         await _historyDockWindow.ToggleAsync();
     }
 
+    private async Task<IpcResponse> HandleIpcRequestAsync(IpcRequest request)
+    {
+        return await Dispatcher.InvokeAsync(async () =>
+        {
+            string action = (request.Action ?? string.Empty).Trim().ToLowerInvariant();
+            switch (action)
+            {
+                case ClipPressIpcProtocol.ActionPing:
+                    return new IpcResponse(true, "ClipPress GUI activa.");
+
+                case ClipPressIpcProtocol.ActionShowHistory:
+                    if (_historyDockWindow is not null)
+                    {
+                        await _historyDockWindow.ShowAndRefreshAsync(request.CaptureId);
+                        return new IpcResponse(true, "Bandeja de capturas visible.", request.CaptureId);
+                    }
+                    return new IpcResponse(false, "Bandeja no inicializada.");
+
+                case ClipPressIpcProtocol.ActionHideHistory:
+                    _historyDockWindow?.Hide();
+                    return new IpcResponse(true, "Bandeja ocultada.");
+
+                case ClipPressIpcProtocol.ActionRefreshHistory:
+                    if (_historyDockWindow is not null && _historyDockWindow.IsVisible)
+                    {
+                        await _historyDockWindow.RefreshCapturesAsync(request.CaptureId);
+                    }
+                    return new IpcResponse(true, "Bandeja sincronizada.", request.CaptureId);
+
+                case ClipPressIpcProtocol.ActionPeekTopDock:
+                    _topDockWindow?.PeekBriefly(TimeSpan.FromSeconds(2.5));
+                    return new IpcResponse(true, "Barra superior desplegada brevemente.");
+
+                case ClipPressIpcProtocol.ActionStartInteractiveCapture:
+                    _ = HandleCaptureRequestedAsync();
+                    return new IpcResponse(true, "Overlay de captura interactiva iniciado.");
+
+                case ClipPressIpcProtocol.ActionOpenEditor:
+                    if (_captureRepository is null)
+                    {
+                        return new IpcResponse(false, "Repositorio no disponible.");
+                    }
+
+                    CaptureItem? target = string.IsNullOrWhiteSpace(request.CaptureId)
+                        ? (await _captureRepository.ListCapturesAsync()).FirstOrDefault()
+                        : await _captureRepository.GetByIdAsync(request.CaptureId);
+
+                    if (target is null)
+                    {
+                        return new IpcResponse(false, $"No se encontró la captura '{request.CaptureId}'.");
+                    }
+
+                    OpenEditorForCapture(target);
+                    return new IpcResponse(true, $"Editor abierto para '{target.Id}'.", target.Id);
+
+                default:
+                    return new IpcResponse(false, $"Acción IPC no reconocida: '{request.Action}'.");
+            }
+        }).Task.Unwrap();
+    }
+
     protected override void OnExit(ExitEventArgs e)
     {
+        _ipcServer?.Dispose();
         _historyDockWindow?.Close();
         _topDockWindow?.Close();
         _hotkeyService?.Dispose();
