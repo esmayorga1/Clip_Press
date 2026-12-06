@@ -34,6 +34,6 @@ Cada hito se desarrolla en la rama `dev`, se verifica con compilación, pruebas 
 - [x] Verificación automatizada del `DataObject` dual y soporte de pegado `Ctrl+V` / arrastre hacia Word, carpetas locales y Google Drive.
 
 ## Hito 6 — Pulido Final y Release v1.0
-- [ ] Revisión integral de rendimiento, consumo de memoria y manejo de errores.
-- [ ] Generación de ejecutable listo para uso diario (`dotnet publish`).
-- [ ] Actualización final de `CHANGELOG.md` y merge definitivo a `main` con etiqueta `v1.0.0`.
+- [x] Revisión integral de rendimiento, nitidez 1:1 DPI `PerMonitorV2`, zoom/paneo, editor de texto en sitio, modernización visual y manejo de errores.
+- [x] Generación de ejecutable `Release` listo para uso diario (`publish/win-x64/ClipPress.App.exe`) y lanzador `Abrir_ClipPress.bat`.
+- [x] Actualización final de `README.md`, `CHANGELOG.md` y merge definitivo a `main` con etiqueta `v1.0.0`.

@@ -50,6 +50,14 @@ public partial class App : Application
 
         base.OnStartup(e);
 
+        DispatcherUnhandledException += (_, args) =>
+        {
+            _trayIconService?.ShowNotification(
+                "ClipPress — Aviso",
+                $"Ocurrió un error inesperado: {args.Exception.Message}");
+            args.Handled = true;
+        };
+
         _instanceMutex = new Mutex(initiallyOwned: true, SingleInstanceMutexName, out bool createdNew);
         if (!createdNew)
         {
