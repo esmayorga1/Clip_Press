@@ -15,10 +15,10 @@ namespace ClipPress.App.Views;
 /// </summary>
 public partial class TopDockWindow : Window
 {
-    private const double CollapsedOffsetY = -49.0;
+    private const double CollapsedOffsetY = -54.0;
     private const double ExpandedOffsetY = 0.0;
     private const double CollapsedTriggerHeight = 14.0;
-    private const double ExpandedPanelHeight = 58.0;
+    private const double ExpandedPanelHeight = 64.0;
     private static readonly TimeSpan CollapseGraceDelay = TimeSpan.FromMilliseconds(260);
 
     private readonly DispatcherTimer _cursorPollTimer;
@@ -193,14 +193,22 @@ public partial class TopDockWindow : Window
     {
         _isExpanded = expand;
 
-        var animation = new DoubleAnimation
+        var slideAnimation = new DoubleAnimation
         {
             To = expand ? ExpandedOffsetY : CollapsedOffsetY,
-            Duration = TimeSpan.FromMilliseconds(expand ? 165 : 190),
+            Duration = TimeSpan.FromMilliseconds(expand ? 210 : 220),
+            EasingFunction = new QuinticEase { EasingMode = EasingMode.EaseOut }
+        };
+
+        var fadeAnimation = new DoubleAnimation
+        {
+            To = expand ? 1.0 : 0.0,
+            Duration = TimeSpan.FromMilliseconds(expand ? 180 : 140),
             EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
         };
 
-        DockTranslate.BeginAnimation(TranslateTransform.YProperty, animation);
+        DockTranslate.BeginAnimation(TranslateTransform.YProperty, slideAnimation);
+        ContentRow.BeginAnimation(OpacityProperty, fadeAnimation);
     }
 
     private void CollapseImmediate()
@@ -208,7 +216,9 @@ public partial class TopDockWindow : Window
         _isExpanded = false;
         _cursorLeftAtUtc = null;
         DockTranslate.BeginAnimation(TranslateTransform.YProperty, null);
+        ContentRow.BeginAnimation(OpacityProperty, null);
         DockTranslate.Y = CollapsedOffsetY;
+        ContentRow.Opacity = 0.0;
     }
 
     private void OnCaptureButtonClick(object sender, RoutedEventArgs e)
