@@ -153,4 +153,83 @@ public sealed class AnnotationRendererAndGeometryTests
         Color pillPixel = outImg.GetPixel(35, 45);
         Assert.True(pillPixel.R < 100 && pillPixel.G < 100 && pillPixel.B < 100);
     }
+
+    [Fact]
+    public void RenderBytesToPng_SupportsNonDestructiveCropAndOpaqueWhiteCoverBox()
+    {
+        // Create a 400x300 solid blue original image
+        byte[] baseBluePng;
+        using (var bmp = new Bitmap(400, 300, PixelFormat.Format32bppArgb))
+        {
+            using (var g = Graphics.FromImage(bmp))
+            {
+                g.Clear(Color.FromArgb(255, 30, 100, 220));
+            }
+
+            using var ms = new MemoryStream();
+            bmp.Save(ms, ImageFormat.Png);
+            baseBluePng = ms.ToArray();
+        }
+
+        var doc = new AnnotationDocument
+        {
+            CanvasWidth = 400,
+            CanvasHeight = 300,
+            CropRect = new PixelRect(50, 40, 200, 150)
+        };
+
+        var whiteCoverBox = new RectangleAnnotation
+        {
+            X = 80,
+            Y = 70,
+            Width = 90,
+            Height = 60,
+            StrokeColorHex = "#FFFFFFFF",
+            FillColorHex = "#FFFFFFFF",
+            StrokeThickness = 2.0,
+            ZIndex = 1
+        };
+        doc.Items.Add(whiteCoverBox);
+
+        // Verify CropRect round-trips cleanly in annotations.json
+        string json = AnnotationDocumentSerializer.Serialize(doc);
+        var restored = AnnotationDocumentSerializer.Deserialize(json);
+        Assert.Equal(new PixelRect(50, 40, 200, 150), restored.CropRect);
+
+        var renderer = new GdiAnnotationRenderer();
+        byte[] croppedAndCovered = renderer.RenderBytesToPng(baseBluePng, restored);
+        using (var ms = new MemoryStream(croppedAndCovered))
+        using (var img = new Bitmap(ms))
+        {
+            Assert.Equal(200, img.Width);
+            Assert.Equal(150, img.Height);
+
+            // (110, 95) in original coords maps to (60, 55) in cropped coords -> opaque white cover box!
+            Color coveredPixel = img.GetPixel(60, 55);
+            Assert.Equal(255, coveredPixel.R);
+            Assert.Equal(255, coveredPixel.G);
+            Assert.Equal(255, coveredPixel.B);
+
+            // Outside the cover box at cropped (10, 10) -> original blue preserved!
+            Color bluePixel = img.GetPixel(10, 10);
+            Assert.Equal(30, bluePixel.R);
+            Assert.Equal(100, bluePixel.G);
+            Assert.Equal(220, bluePixel.B);
+        }
+
+        // Remove crop and cover box -> full original 400x300 blue restored intact!
+        restored.CropRect = null;
+        restored.Items.Clear();
+        byte[] restoredFull = renderer.RenderBytesToPng(baseBluePng, restored);
+        using (var ms = new MemoryStream(restoredFull))
+        using (var img = new Bitmap(ms))
+        {
+            Assert.Equal(400, img.Width);
+            Assert.Equal(300, img.Height);
+            Color originalBlue = img.GetPixel(110, 95);
+            Assert.Equal(30, originalBlue.R);
+            Assert.Equal(100, originalBlue.G);
+            Assert.Equal(220, originalBlue.B);
+        }
+    }
 }

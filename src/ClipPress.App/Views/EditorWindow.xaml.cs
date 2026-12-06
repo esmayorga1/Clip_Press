@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -17,8 +18,8 @@ using ClipPress.Core.Services;
 namespace ClipPress.App.Views;
 
 /// <summary>
-/// Non-destructive vector annotation editor supporting Arrows, Colored Rectangles,
-/// Editable Text, and Sequential Step Numbers (1, 2, 3...) — fully re-editable after saving.
+/// Non-destructive vector annotation editor supporting Arrows, Colored/Filled Rectangles,
+/// Editable Text with custom font sizes, Sequential Step Numbers (1, 2, 3...), and Non-Destructive Crop.
 /// </summary>
 public partial class EditorWindow : Window
 {
@@ -28,13 +29,15 @@ public partial class EditorWindow : Window
         Arrow,
         Rectangle,
         Text,
-        StepNumber
+        StepNumber,
+        Crop
     }
 
     private enum DragMode
     {
         None,
         DrawingNew,
+        DrawingCrop,
         MovingSelection,
         ArrowStartHandle,
         ArrowEndHandle,
@@ -44,11 +47,11 @@ public partial class EditorWindow : Window
         RectBottomRight
     }
 
-    private enum SizePreset
+    private enum SizeMetricKind
     {
-        Small,
-        Medium,
-        Large
+        StrokeThickness,
+        FontSize,
+        StepRadius
     }
 
     private static readonly (string Name, string Hex)[] PaletteColors =
@@ -63,6 +66,16 @@ public partial class EditorWindow : Window
         ("Negro", "#FF212121")
     };
 
+    private static readonly (string Key, string Label, string Tooltip)[] FillOptions =
+    {
+        ("none", "Sin fondo", "Cuadro hueco (sin fondo — por defecto)"),
+        ("white", "Blanco", "Fondo blanco sólido (ideal para tapar texto)"),
+        ("black", "Negro", "Fondo negro sólido (ideal para ocultar datos)"),
+        ("gray", "Gris", "Fondo gris claro sólido"),
+        ("tint", "Suave", "Relleno translúcido del mismo color"),
+        ("solid", "Sólido", "Relleno 100% opaco del mismo color")
+    };
+
     private const double HandleRadius = 6.5;
 
     private CaptureItem _capture;
@@ -74,14 +87,18 @@ public partial class EditorWindow : Window
     private readonly UndoRedoStack<AnnotationDocument> _undoRedo = new(60);
 
     private EditorTool _activeTool = EditorTool.Select;
-    private SizePreset _activeSize = SizePreset.Medium;
     private string _activeColorHex = "#FFE53935";
+    private double _activeStrokeThickness = 4.0;
+    private double _activeFontSize = 20.0;
+    private double _activeStepRadius = 18.0;
+    private string _activeFillMode = "none";
 
     private Guid? _selectedId;
     private DragMode _dragMode = DragMode.None;
     private Point _dragStartPoint;
     private Point _lastDragPoint;
     private AnnotationItem? _draftItem;
+    private PixelRect _draftCropRect = PixelRect.Empty;
     private AnnotationDocument? _preDragUndoSnapshot;
     private bool _dragMutated;
 
@@ -96,6 +113,7 @@ public partial class EditorWindow : Window
     private double _zoom = 1.0;
     private bool _isFitMode;
     private bool _updatingZoomSlider;
+    private bool _updatingSizeTextBox;
     private bool _isSpacePanMode;
     private bool _isPanning;
     private Point _panStartPoint;
@@ -105,6 +123,7 @@ public partial class EditorWindow : Window
     private int _imageHeight;
 
     private readonly Dictionary<string, Border> _swatchBorders = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, Border> _fillBorders = new(StringComparer.OrdinalIgnoreCase);
 
     public event EventHandler<CaptureItem>? CaptureSaved;
 
@@ -122,6 +141,7 @@ public partial class EditorWindow : Window
         _copyToClipboardAction = copyToClipboardAction;
 
         BuildColorSwatches();
+        BuildFillSwatches();
         Loaded += OnLoadedAsync;
     }
 
@@ -138,14 +158,16 @@ public partial class EditorWindow : Window
                 ? $"ClipPress — Editor ({_capture.ExportFileName})"
                 : $"ClipPress — {_capture.SourceWindowTitle}";
 
-            StatusDimensionsText.Text = $"{_imageWidth} × {_imageHeight} px";
             _hasUnsavedChanges = false;
             _undoRedo.Clear();
 
+            ApplyCropViewport();
             RedrawAll();
             UpdateToolbarState();
+            SyncPropertyControlsFromContext();
 
-            if (_imageWidth > 960 || _imageHeight > 580)
+            var activeDims = GetActiveDisplayBounds();
+            if (activeDims.Width > 960 || activeDims.Height > 580)
             {
                 WindowState = WindowState.Maximized;
             }
@@ -188,8 +210,13 @@ public partial class EditorWindow : Window
         AnnotationCanvas.Height = _imageHeight;
         SelectionOverlayCanvas.Width = _imageWidth;
         SelectionOverlayCanvas.Height = _imageHeight;
+        CropOverlayCanvas.Width = _imageWidth;
+        CropOverlayCanvas.Height = _imageHeight;
         InlineEditorCanvas.Width = _imageWidth;
         InlineEditorCanvas.Height = _imageHeight;
+
+        CropViewportHost.Width = _imageWidth;
+        CropViewportHost.Height = _imageHeight;
     }
 
     private void BuildColorSwatches()
@@ -231,6 +258,161 @@ public partial class EditorWindow : Window
         }
 
         HighlightActiveColorSwatch();
+    }
+
+    private void BuildFillSwatches()
+    {
+        FillSwatchesPanel.Children.Clear();
+        _fillBorders.Clear();
+
+        foreach (var (key, label, tooltip) in FillOptions)
+        {
+            var preview = CreateFillPreviewIcon(key);
+
+            var content = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            content.Children.Add(preview);
+            content.Children.Add(new TextBlock
+            {
+                Text = label,
+                Foreground = new SolidColorBrush(Color.FromRgb(225, 230, 240)),
+                FontFamily = new FontFamily("Segoe UI"),
+                FontSize = 11,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(5, 0, 0, 0)
+            });
+
+            var pill = new Border
+            {
+                Padding = new Thickness(7, 3.5, 8, 3.5),
+                Margin = new Thickness(0, 0, 4, 0),
+                CornerRadius = new CornerRadius(6),
+                Background = new SolidColorBrush(Color.FromArgb(24, 255, 255, 255)),
+                BorderThickness = new Thickness(1.2),
+                BorderBrush = new SolidColorBrush(Color.FromArgb(35, 255, 255, 255)),
+                Cursor = Cursors.Hand,
+                ToolTip = tooltip,
+                Tag = key,
+                Child = content
+            };
+
+            string capturedKey = key;
+            pill.MouseLeftButtonDown += (_, e) =>
+            {
+                SelectFillMode(capturedKey);
+                e.Handled = true;
+            };
+
+            _fillBorders[key] = pill;
+            FillSwatchesPanel.Children.Add(pill);
+        }
+
+        HighlightActiveFillSwatch();
+    }
+
+    private UIElement CreateFillPreviewIcon(string key)
+    {
+        var box = new Border
+        {
+            Width = 12,
+            Height = 12,
+            CornerRadius = new CornerRadius(3),
+            BorderBrush = new SolidColorBrush(Color.FromArgb(140, 255, 255, 255)),
+            BorderThickness = new Thickness(1)
+        };
+
+        switch (key)
+        {
+            case "none":
+                box.Background = Brushes.Transparent;
+                box.Child = new Line
+                {
+                    X1 = 1,
+                    Y1 = 10,
+                    X2 = 10,
+                    Y2 = 1,
+                    Stroke = new SolidColorBrush(Color.FromRgb(229, 57, 53)),
+                    StrokeThickness = 1.5
+                };
+                break;
+            case "white":
+                box.Background = Brushes.White;
+                break;
+            case "black":
+                box.Background = new SolidColorBrush(Color.FromRgb(23, 26, 33));
+                break;
+            case "gray":
+                box.Background = new SolidColorBrush(Color.FromRgb(229, 233, 240));
+                break;
+            case "tint":
+                box.Background = new SolidColorBrush(Color.FromArgb(95, 229, 57, 53));
+                break;
+            case "solid":
+                box.Background = new SolidColorBrush(Color.FromRgb(229, 57, 53));
+                break;
+        }
+
+        return box;
+    }
+
+    private void SelectFillMode(string fillKey)
+    {
+        _activeFillMode = fillKey;
+        HighlightActiveFillSwatch();
+
+        var selected = GetSelectedItem();
+        if (selected is RectangleAnnotation rect)
+        {
+            PushUndoSnapshot();
+            rect.FillColorHex = ResolveFillHexForMode(fillKey, rect.StrokeColorHex);
+            MarkDirty();
+            RedrawAll();
+        }
+    }
+
+    private void HighlightActiveFillSwatch()
+    {
+        foreach (var pair in _fillBorders)
+        {
+            bool active = string.Equals(pair.Key, _activeFillMode, StringComparison.OrdinalIgnoreCase);
+            pair.Value.BorderBrush = active
+                ? new SolidColorBrush(Color.FromRgb(229, 57, 53))
+                : new SolidColorBrush(Color.FromArgb(35, 255, 255, 255));
+            pair.Value.Background = active
+                ? new SolidColorBrush(Color.FromArgb(56, 229, 57, 53))
+                : new SolidColorBrush(Color.FromArgb(24, 255, 255, 255));
+        }
+    }
+
+    private string ResolveFillHexForMode(string mode, string strokeHex)
+    {
+        var (_, r, g, b) = AnnotationGeometryHelper.ParseArgbHex(strokeHex);
+        return mode switch
+        {
+            "white" => "#FFFFFFFF",
+            "black" => "#FF171A21",
+            "gray" => "#FFE5E9F0",
+            "tint" => $"#40{r:X2}{g:X2}{b:X2}",
+            "solid" => $"#FF{r:X2}{g:X2}{b:X2}",
+            _ => "#00000000"
+        };
+    }
+
+    private static string DetectFillModeFromHex(string? fillHex, string strokeHex)
+    {
+        var (a, r, g, b) = AnnotationGeometryHelper.ParseArgbHex(fillHex, 0, 0, 0, 0);
+        if (a == 0) return "none";
+        if (a == 255 && r == 255 && g == 255 && b == 255) return "white";
+        if (a == 255 && r <= 35 && g <= 35 && b <= 40) return "black";
+        if (a == 255 && r >= 220 && g >= 225 && b >= 232) return "gray";
+        if (a < 200) return "tint";
+
+        var (_, sr, sg, sb) = AnnotationGeometryHelper.ParseArgbHex(strokeHex);
+        if (r == sr && g == sg && b == sb) return "solid";
+        return "solid";
     }
 
     private void SelectColor(string hex)
@@ -275,6 +457,14 @@ public partial class EditorWindow : Window
                 text.BackgroundColorHex = IsDarkColor(hex) ? "#E0FFFFFF" : "#CC171A21";
                 break;
 
+            case RectangleAnnotation rect:
+                rect.StrokeColorHex = hex;
+                if (_activeFillMode is "tint" or "solid")
+                {
+                    rect.FillColorHex = ResolveFillHexForMode(_activeFillMode, hex);
+                }
+                break;
+
             default:
                 item.StrokeColorHex = hex;
                 break;
@@ -290,6 +480,195 @@ public partial class EditorWindow : Window
         }
     }
 
+    private SizeMetricKind GetActiveSizeMetricKind()
+    {
+        if (IsInlineTextOpen)
+        {
+            return SizeMetricKind.FontSize;
+        }
+
+        var selected = GetSelectedItem();
+        if (selected is TextAnnotation) return SizeMetricKind.FontSize;
+        if (selected is StepNumberAnnotation) return SizeMetricKind.StepRadius;
+        if (selected is ArrowAnnotation or RectangleAnnotation) return SizeMetricKind.StrokeThickness;
+
+        return _activeTool switch
+        {
+            EditorTool.Text => SizeMetricKind.FontSize,
+            EditorTool.StepNumber => SizeMetricKind.StepRadius,
+            _ => SizeMetricKind.StrokeThickness
+        };
+    }
+
+    private (double Min, double Max, double Step, double Current) GetSizeBoundsForMetric(SizeMetricKind kind)
+    {
+        var selected = GetSelectedItem();
+        return kind switch
+        {
+            SizeMetricKind.FontSize => (
+                8.0,
+                96.0,
+                2.0,
+                selected is TextAnnotation t ? t.FontSize : _activeFontSize),
+
+            SizeMetricKind.StepRadius => (
+                10.0,
+                48.0,
+                2.0,
+                selected is StepNumberAnnotation s ? s.Radius : _activeStepRadius),
+
+            _ => (
+                1.0,
+                24.0,
+                1.0,
+                selected is ArrowAnnotation a ? a.StrokeThickness
+                    : selected is RectangleAnnotation r ? r.StrokeThickness
+                    : _activeStrokeThickness)
+        };
+    }
+
+    private void SyncPropertyControlsFromContext()
+    {
+        var kind = GetActiveSizeMetricKind();
+        SizeMetricLabel.Text = kind switch
+        {
+            SizeMetricKind.FontSize => "Letra:",
+            SizeMetricKind.StepRadius => "Radio:",
+            _ => "Grosor:"
+        };
+
+        var (_, _, _, current) = GetSizeBoundsForMetric(kind);
+        _updatingSizeTextBox = true;
+        try
+        {
+            CustomSizeTextBox.Text = Math.Round(current, 1).ToString(CultureInfo.InvariantCulture);
+        }
+        finally
+        {
+            _updatingSizeTextBox = false;
+        }
+
+        var selected = GetSelectedItem();
+        if (selected is RectangleAnnotation rect)
+        {
+            _activeFillMode = DetectFillModeFromHex(rect.FillColorHex, rect.StrokeColorHex);
+            HighlightActiveFillSwatch();
+        }
+    }
+
+    private void ApplyCustomSizeValue(double requestedValue)
+    {
+        var kind = GetActiveSizeMetricKind();
+        var (min, max, _, _) = GetSizeBoundsForMetric(kind);
+        double clamped = Math.Clamp(Math.Round(requestedValue, 1), min, max);
+
+        switch (kind)
+        {
+            case SizeMetricKind.FontSize:
+                _activeFontSize = clamped;
+                if (IsInlineTextOpen)
+                {
+                    InlineTextBox.FontSize = clamped;
+                    if (_editingTextAnnotation is not null)
+                    {
+                        _editingTextAnnotation.FontSize = clamped;
+                    }
+                }
+                else if (GetSelectedItem() is TextAnnotation selectedText)
+                {
+                    PushUndoSnapshot();
+                    selectedText.FontSize = clamped;
+                    MarkDirty();
+                    RedrawAll();
+                }
+                break;
+
+            case SizeMetricKind.StepRadius:
+                _activeStepRadius = clamped;
+                if (GetSelectedItem() is StepNumberAnnotation selectedStep)
+                {
+                    PushUndoSnapshot();
+                    selectedStep.Radius = clamped;
+                    MarkDirty();
+                    RedrawAll();
+                }
+                break;
+
+            default:
+                _activeStrokeThickness = clamped;
+                if (GetSelectedItem() is ArrowAnnotation selectedArrow)
+                {
+                    PushUndoSnapshot();
+                    selectedArrow.StrokeThickness = clamped;
+                    MarkDirty();
+                    RedrawAll();
+                }
+                else if (GetSelectedItem() is RectangleAnnotation selectedRect)
+                {
+                    PushUndoSnapshot();
+                    selectedRect.StrokeThickness = clamped;
+                    MarkDirty();
+                    RedrawAll();
+                }
+                break;
+        }
+
+        SyncPropertyControlsFromContext();
+    }
+
+    private void OnDecreaseSizeClick(object sender, RoutedEventArgs e)
+    {
+        var kind = GetActiveSizeMetricKind();
+        var (_, _, step, current) = GetSizeBoundsForMetric(kind);
+        ApplyCustomSizeValue(current - step);
+    }
+
+    private void OnIncreaseSizeClick(object sender, RoutedEventArgs e)
+    {
+        var kind = GetActiveSizeMetricKind();
+        var (_, _, step, current) = GetSizeBoundsForMetric(kind);
+        ApplyCustomSizeValue(current + step);
+    }
+
+    private void OnCustomSizeTextBoxKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            CommitCustomSizeTextBox();
+            Keyboard.ClearFocus();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape)
+        {
+            SyncPropertyControlsFromContext();
+            Keyboard.ClearFocus();
+            e.Handled = true;
+        }
+    }
+
+    private void OnCustomSizeTextBoxLostFocus(object sender, RoutedEventArgs e)
+    {
+        CommitCustomSizeTextBox();
+    }
+
+    private void CommitCustomSizeTextBox()
+    {
+        if (_updatingSizeTextBox)
+        {
+            return;
+        }
+
+        string raw = (CustomSizeTextBox.Text ?? string.Empty).Trim().Replace(',', '.');
+        if (double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed))
+        {
+            ApplyCustomSizeValue(parsed);
+        }
+        else
+        {
+            SyncPropertyControlsFromContext();
+        }
+    }
+
     private void OnToolSelected(object sender, RoutedEventArgs e)
     {
         if (sender is not RadioButton rb || rb.Tag is not string tag)
@@ -297,16 +676,35 @@ public partial class EditorWindow : Window
             return;
         }
 
-        CommitInlineTextIfOpen();
-
-        _activeTool = tag switch
+        var nextTool = tag switch
         {
             "Arrow" => EditorTool.Arrow,
             "Rectangle" => EditorTool.Rectangle,
             "Text" => EditorTool.Text,
             "StepNumber" => EditorTool.StepNumber,
+            "Crop" => EditorTool.Crop,
             _ => EditorTool.Select
         };
+
+        SwitchActiveTool(nextTool);
+    }
+
+    private void SetActiveToolProgrammatically(EditorTool tool)
+    {
+        SelectToolButton.IsChecked = tool == EditorTool.Select;
+        ArrowToolButton.IsChecked = tool == EditorTool.Arrow;
+        RectangleToolButton.IsChecked = tool == EditorTool.Rectangle;
+        TextToolButton.IsChecked = tool == EditorTool.Text;
+        StepToolButton.IsChecked = tool == EditorTool.StepNumber;
+        CropToolButton.IsChecked = tool == EditorTool.Crop;
+        SwitchActiveTool(tool);
+    }
+
+    private void SwitchActiveTool(EditorTool tool)
+    {
+        CommitInlineTextIfOpen();
+        bool wasCrop = _activeTool == EditorTool.Crop;
+        _activeTool = tool;
 
         AnnotationCanvas.Cursor = _activeTool switch
         {
@@ -314,99 +712,36 @@ public partial class EditorWindow : Window
             EditorTool.Text => Cursors.IBeam,
             _ => Cursors.Cross
         };
-    }
 
-    private void SetActiveToolProgrammatically(EditorTool tool)
-    {
-        CommitInlineTextIfOpen();
-        _activeTool = tool;
-        SelectToolButton.IsChecked = tool == EditorTool.Select;
-        ArrowToolButton.IsChecked = tool == EditorTool.Arrow;
-        RectangleToolButton.IsChecked = tool == EditorTool.Rectangle;
-        TextToolButton.IsChecked = tool == EditorTool.Text;
-        StepToolButton.IsChecked = tool == EditorTool.StepNumber;
-
-        AnnotationCanvas.Cursor = tool switch
+        if (_activeTool == EditorTool.Crop)
         {
-            EditorTool.Select => Cursors.Arrow,
-            EditorTool.Text => Cursors.IBeam,
-            _ => Cursors.Cross
-        };
-    }
-
-    private void OnSizeSelected(object sender, RoutedEventArgs e)
-    {
-        if (sender is not RadioButton rb || rb.Tag is not string tag)
-        {
+            _selectedId = null;
+            _draftCropRect = _document.CropRect ?? new PixelRect(0, 0, _imageWidth, _imageHeight);
+            ApplyCropViewport();
+            UpdateCropVisuals();
+            UpdateToolbarState();
+            SyncPropertyControlsFromContext();
             return;
         }
 
-        _activeSize = tag switch
+        if (wasCrop)
         {
-            "Small" => SizePreset.Small,
-            "Large" => SizePreset.Large,
-            _ => SizePreset.Medium
-        };
-
-        if (IsInlineTextOpen)
-        {
-            InlineTextBox.FontSize = GetTextFontSize();
-            if (_editingTextAnnotation is not null)
-            {
-                _editingTextAnnotation.FontSize = GetTextFontSize();
-            }
-
-            return;
+            CropOverlayCanvas.Visibility = Visibility.Collapsed;
+            ApplyCropViewport();
         }
 
-        var selected = GetSelectedItem();
-        if (selected is not null)
-        {
-            PushUndoSnapshot();
-            switch (selected)
-            {
-                case ArrowAnnotation arrow:
-                    arrow.StrokeThickness = GetStrokeThickness();
-                    break;
-                case RectangleAnnotation rect:
-                    rect.StrokeThickness = GetStrokeThickness();
-                    break;
-                case TextAnnotation text:
-                    text.FontSize = GetTextFontSize();
-                    break;
-                case StepNumberAnnotation step:
-                    step.Radius = GetStepRadius();
-                    break;
-            }
-
-            MarkDirty();
-            RedrawAll();
-        }
+        UpdateToolbarState();
+        SyncPropertyControlsFromContext();
     }
-
-    private double GetStrokeThickness() => _activeSize switch
-    {
-        SizePreset.Small => 2.5,
-        SizePreset.Large => 6.0,
-        _ => 4.0
-    };
-
-    private double GetTextFontSize() => _activeSize switch
-    {
-        SizePreset.Small => 15.0,
-        SizePreset.Large => 28.0,
-        _ => 20.0
-    };
-
-    private double GetStepRadius() => _activeSize switch
-    {
-        SizePreset.Small => 14.0,
-        SizePreset.Large => 23.0,
-        _ => 18.0
-    };
 
     private void OnCanvasMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
+        if (CustomSizeTextBox.IsKeyboardFocusWithin)
+        {
+            CommitCustomSizeTextBox();
+            Keyboard.ClearFocus();
+        }
+
         if (IsInlineTextOpen)
         {
             CommitInlineTextIfOpen();
@@ -415,6 +750,18 @@ public partial class EditorWindow : Window
         }
 
         Point pt = ClampToCanvas(e.GetPosition(AnnotationCanvas));
+
+        if (_activeTool == EditorTool.Crop)
+        {
+            _dragMode = DragMode.DrawingCrop;
+            _dragStartPoint = pt;
+            _lastDragPoint = pt;
+            _draftCropRect = new PixelRect((int)Math.Round(pt.X), (int)Math.Round(pt.Y), 1, 1);
+            AnnotationCanvas.CaptureMouse();
+            UpdateCropVisuals();
+            e.Handled = true;
+            return;
+        }
 
         if (_activeTool == EditorTool.Select)
         {
@@ -431,12 +778,13 @@ public partial class EditorWindow : Window
                 pt.Y,
                 fillColorHex: _activeColorHex,
                 textColorHex: IsLightColor(_activeColorHex) ? "#FF171A21" : "#FFFFFFFF",
-                radius: GetStepRadius());
+                radius: _activeStepRadius);
 
             _selectedId = step.Id;
             MarkDirty();
             RedrawAll();
             UpdateToolbarState();
+            SyncPropertyControlsFromContext();
             e.Handled = true;
             return;
         }
@@ -460,7 +808,7 @@ public partial class EditorWindow : Window
                 EndX = pt.X,
                 EndY = pt.Y,
                 StrokeColorHex = _activeColorHex,
-                StrokeThickness = GetStrokeThickness(),
+                StrokeThickness = _activeStrokeThickness,
                 ZIndex = _document.NextZIndex()
             };
             _selectedId = null;
@@ -481,8 +829,8 @@ public partial class EditorWindow : Window
                 Width = 1,
                 Height = 1,
                 StrokeColorHex = _activeColorHex,
-                StrokeThickness = GetStrokeThickness(),
-                FillColorHex = "#00000000",
+                StrokeThickness = _activeStrokeThickness,
+                FillColorHex = ResolveFillHexForMode(_activeFillMode, _activeColorHex),
                 CornerRadius = 3.0,
                 ZIndex = _document.NextZIndex()
             };
@@ -494,7 +842,6 @@ public partial class EditorWindow : Window
 
     private void HandleSelectMouseDown(Point pt, int clickCount, MouseButtonEventArgs e)
     {
-        // 1. Check resize / endpoint handles of currently selected item first.
         var currentSelected = GetSelectedItem();
         if (currentSelected is not null)
         {
@@ -511,19 +858,18 @@ public partial class EditorWindow : Window
             }
         }
 
-        // 2. Hit-test annotations from topmost ZIndex downward.
         var hit = AnnotationGeometryHelper.HitTestTopmost(_document, pt.X, pt.Y, tolerance: 10.0 / Math.Max(0.4, _zoom));
         if (hit is null)
         {
             _selectedId = null;
             RedrawSelectionOverlay();
             UpdateToolbarState();
+            SyncPropertyControlsFromContext();
             return;
         }
 
         _selectedId = hit.Id;
 
-        // Double-click on Text re-opens inline editing directly on canvas!
         if (clickCount >= 2 && hit is TextAnnotation textAnn)
         {
             e.Handled = true;
@@ -540,6 +886,7 @@ public partial class EditorWindow : Window
 
         RedrawSelectionOverlay();
         UpdateToolbarState();
+        SyncPropertyControlsFromContext();
     }
 
     private void OnCanvasMouseMove(object sender, MouseEventArgs e)
@@ -550,6 +897,18 @@ public partial class EditorWindow : Window
         }
 
         Point pt = ClampToCanvas(e.GetPosition(AnnotationCanvas));
+
+        if (_dragMode == DragMode.DrawingCrop)
+        {
+            var full = new PixelRect(0, 0, _imageWidth, _imageHeight);
+            _draftCropRect = PixelRect.FromPoints(
+                (int)Math.Round(_dragStartPoint.X),
+                (int)Math.Round(_dragStartPoint.Y),
+                (int)Math.Round(pt.X),
+                (int)Math.Round(pt.Y)).Intersect(full);
+            UpdateCropVisuals();
+            return;
+        }
 
         if (_dragMode == DragMode.DrawingNew && _draftItem is not null)
         {
@@ -634,6 +993,14 @@ public partial class EditorWindow : Window
             AnnotationCanvas.ReleaseMouseCapture();
         }
 
+        if (_dragMode == DragMode.DrawingCrop)
+        {
+            _dragMode = DragMode.None;
+            UpdateCropVisuals();
+            UpdateToolbarState();
+            return;
+        }
+
         if (_dragMode == DragMode.DrawingNew && _draftItem is not null)
         {
             bool valid = _draftItem switch
@@ -665,6 +1032,149 @@ public partial class EditorWindow : Window
 
         RedrawAll();
         UpdateToolbarState();
+        SyncPropertyControlsFromContext();
+    }
+
+    private void UpdateCropVisuals()
+    {
+        if (_activeTool != EditorTool.Crop)
+        {
+            CropOverlayCanvas.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        CropOverlayCanvas.Visibility = Visibility.Visible;
+        var fullGeometry = new RectangleGeometry(new Rect(0, 0, _imageWidth, _imageHeight));
+
+        if (_draftCropRect.IsEmpty || _draftCropRect.Width < 4 || _draftCropRect.Height < 4)
+        {
+            CropDimScrimPath.Data = fullGeometry;
+            CropSelectionBorder.Visibility = Visibility.Collapsed;
+            CropPreviewSizeText.Text = "Arrastra sobre la imagen para recortar";
+            ApplyCropButton.IsEnabled = false;
+            return;
+        }
+
+        var cropWpfRect = new Rect(_draftCropRect.X, _draftCropRect.Y, _draftCropRect.Width, _draftCropRect.Height);
+        CropDimScrimPath.Data = new CombinedGeometry(
+            GeometryCombineMode.Exclude,
+            fullGeometry,
+            new RectangleGeometry(cropWpfRect));
+
+        Canvas.SetLeft(CropSelectionBorder, cropWpfRect.Left);
+        Canvas.SetTop(CropSelectionBorder, cropWpfRect.Top);
+        CropSelectionBorder.Width = cropWpfRect.Width;
+        CropSelectionBorder.Height = cropWpfRect.Height;
+        CropSelectionBorder.Visibility = Visibility.Visible;
+
+        CropPreviewSizeText.Text = $"Recorte: {_draftCropRect.Width} × {_draftCropRect.Height} px";
+        ApplyCropButton.IsEnabled = _draftCropRect.Width >= 12 && _draftCropRect.Height >= 12;
+    }
+
+    private void ApplyCropViewport()
+    {
+        if (_activeTool == EditorTool.Crop || !_document.CropRect.HasValue || _document.CropRect.Value.IsEmpty)
+        {
+            CropViewportHost.Width = _imageWidth;
+            CropViewportHost.Height = _imageHeight;
+            Canvas.SetLeft(CanvasStage, 0);
+            Canvas.SetTop(CanvasStage, 0);
+        }
+        else
+        {
+            var full = new PixelRect(0, 0, _imageWidth, _imageHeight);
+            var crop = _document.CropRect.Value.Intersect(full);
+            if (crop.IsEmpty)
+            {
+                CropViewportHost.Width = _imageWidth;
+                CropViewportHost.Height = _imageHeight;
+                Canvas.SetLeft(CanvasStage, 0);
+                Canvas.SetTop(CanvasStage, 0);
+            }
+            else
+            {
+                CropViewportHost.Width = crop.Width;
+                CropViewportHost.Height = crop.Height;
+                Canvas.SetLeft(CanvasStage, -crop.X);
+                Canvas.SetTop(CanvasStage, -crop.Y);
+            }
+        }
+
+        UpdateDimensionsStatusText();
+    }
+
+    private PixelRect GetActiveDisplayBounds()
+    {
+        if (_activeTool != EditorTool.Crop && _document.CropRect.HasValue && !_document.CropRect.Value.IsEmpty)
+        {
+            var clipped = _document.CropRect.Value.Intersect(new PixelRect(0, 0, _imageWidth, _imageHeight));
+            if (!clipped.IsEmpty)
+            {
+                return clipped;
+            }
+        }
+
+        return new PixelRect(0, 0, _imageWidth, _imageHeight);
+    }
+
+    private void UpdateDimensionsStatusText()
+    {
+        if (_document.CropRect.HasValue && !_document.CropRect.Value.IsEmpty)
+        {
+            var c = _document.CropRect.Value.Intersect(new PixelRect(0, 0, _imageWidth, _imageHeight));
+            StatusDimensionsText.Text = $"{c.Width} × {c.Height} px (Recortado de {_imageWidth} × {_imageHeight})";
+        }
+        else
+        {
+            StatusDimensionsText.Text = $"{_imageWidth} × {_imageHeight} px";
+        }
+    }
+
+    private void OnApplyCropClick(object sender, RoutedEventArgs e) => CommitDraftCrop();
+    private void OnCancelCropClick(object sender, RoutedEventArgs e) => SetActiveToolProgrammatically(EditorTool.Select);
+
+    private void OnResetCropClick(object sender, RoutedEventArgs e)
+    {
+        if (!_document.CropRect.HasValue)
+        {
+            return;
+        }
+
+        PushUndoSnapshot();
+        _document.CropRect = null;
+        MarkDirty();
+        SetActiveToolProgrammatically(EditorTool.Select);
+        ApplyCropViewport();
+        RedrawAll();
+        UpdateToolbarState();
+        InitializeOptimalZoom();
+    }
+
+    private void CommitDraftCrop()
+    {
+        if (_activeTool != EditorTool.Crop || _draftCropRect.Width < 12 || _draftCropRect.Height < 12)
+        {
+            return;
+        }
+
+        var full = new PixelRect(0, 0, _imageWidth, _imageHeight);
+        var cleanCrop = _draftCropRect.Intersect(full);
+        if (cleanCrop.Width < 12 || cleanCrop.Height < 12)
+        {
+            return;
+        }
+
+        PushUndoSnapshot();
+        _document.CropRect = (cleanCrop.X == 0 && cleanCrop.Y == 0 && cleanCrop.Width == _imageWidth && cleanCrop.Height == _imageHeight)
+            ? null
+            : cleanCrop;
+
+        MarkDirty();
+        SetActiveToolProgrammatically(EditorTool.Select);
+        ApplyCropViewport();
+        RedrawAll();
+        UpdateToolbarState();
+        InitializeOptimalZoom();
     }
 
     private static void ResizeRectCorner(RectangleAnnotation rect, double newX, double newY, bool adjustLeft, bool adjustTop)
@@ -675,23 +1185,11 @@ public partial class EditorWindow : Window
         double right = rect.X + rect.Width;
         double bottom = rect.Y + rect.Height;
 
-        if (adjustLeft)
-        {
-            left = Math.Min(newX, right - minSize);
-        }
-        else
-        {
-            right = Math.Max(newX, left + minSize);
-        }
+        if (adjustLeft) left = Math.Min(newX, right - minSize);
+        else right = Math.Max(newX, left + minSize);
 
-        if (adjustTop)
-        {
-            top = Math.Min(newY, bottom - minSize);
-        }
-        else
-        {
-            bottom = Math.Max(newY, top + minSize);
-        }
+        if (adjustTop) top = Math.Min(newY, bottom - minSize);
+        else bottom = Math.Max(newY, top + minSize);
 
         rect.X = left;
         rect.Y = top;
@@ -712,6 +1210,7 @@ public partial class EditorWindow : Window
         {
             InlineTextBox.Text = existing.Text;
             InlineTextBox.FontSize = existing.FontSize;
+            _activeFontSize = existing.FontSize;
             InlineTextBox.Foreground = ToWpfBrush(existing.StrokeColorHex);
             InlineTextBox.Background = ToWpfBrush(existing.BackgroundColorHex, "#CC171A21");
             targetX = existing.X;
@@ -720,7 +1219,7 @@ public partial class EditorWindow : Window
         else
         {
             InlineTextBox.Text = string.Empty;
-            InlineTextBox.FontSize = GetTextFontSize();
+            InlineTextBox.FontSize = _activeFontSize;
             InlineTextBox.Foreground = ToWpfBrush(_activeColorHex);
             InlineTextBox.Background = ToWpfBrush(IsDarkColor(_activeColorHex) ? "#E0FFFFFF" : "#CC171A21");
             targetX = Math.Clamp(position.X, 4, Math.Max(4, _imageWidth - 180));
@@ -731,6 +1230,7 @@ public partial class EditorWindow : Window
         Canvas.SetTop(InlineTextContainer, targetY);
         InlineTextContainer.Visibility = Visibility.Visible;
         RedrawAll();
+        SyncPropertyControlsFromContext();
 
         _ = Dispatcher.BeginInvoke(new Action(() =>
         {
@@ -778,19 +1278,17 @@ public partial class EditorWindow : Window
         }
     }
 
-    private void OnInlineTextConfirmClick(object sender, RoutedEventArgs e)
-    {
-        CommitInlineTextIfOpen();
-    }
-
-    private void OnInlineTextCancelClick(object sender, RoutedEventArgs e)
-    {
-        CancelInlineTextEdit();
-    }
+    private void OnInlineTextConfirmClick(object sender, RoutedEventArgs e) => CommitInlineTextIfOpen();
+    private void OnInlineTextCancelClick(object sender, RoutedEventArgs e) => CancelInlineTextEdit();
 
     private void OnInlineTextBoxLostFocus(object sender, KeyboardFocusChangedEventArgs e)
     {
-        // Ignore stray focus bounces right when opening the inline editor from a canvas click.
+        // Do not close inline text if user clicked the custom font size textbox!
+        if (ReferenceEquals(e.NewFocus, CustomSizeTextBox))
+        {
+            return;
+        }
+
         if ((DateTime.UtcNow - _inlineEditOpenedAtUtc).TotalMilliseconds < 180)
         {
             _ = Dispatcher.BeginInvoke(new Action(() =>
@@ -833,7 +1331,7 @@ public partial class EditorWindow : Window
                         X = x,
                         Y = y,
                         Text = value,
-                        FontSize = GetTextFontSize(),
+                        FontSize = _activeFontSize,
                         FontFamily = "Segoe UI",
                         IsBold = true,
                         StrokeColorHex = _activeColorHex,
@@ -858,6 +1356,7 @@ public partial class EditorWindow : Window
                 {
                     PushUndoSnapshot();
                     _editingTextAnnotation.Text = value;
+                    _editingTextAnnotation.FontSize = _activeFontSize;
                     MarkDirty();
                 }
             }
@@ -866,6 +1365,7 @@ public partial class EditorWindow : Window
             _isNewInlineText = false;
             RedrawAll();
             UpdateToolbarState();
+            SyncPropertyControlsFromContext();
         }
         finally
         {
@@ -879,6 +1379,7 @@ public partial class EditorWindow : Window
         _editingTextAnnotation = null;
         _isNewInlineText = false;
         RedrawAll();
+        SyncPropertyControlsFromContext();
     }
 
     private void RedrawAll()
@@ -1130,14 +1631,9 @@ public partial class EditorWindow : Window
         if (item is ArrowAnnotation arrow)
         {
             if (AnnotationGeometryHelper.Distance(pt.X, pt.Y, arrow.StartX, arrow.StartY) <= hitRadius)
-            {
                 return DragMode.ArrowStartHandle;
-            }
-
             if (AnnotationGeometryHelper.Distance(pt.X, pt.Y, arrow.EndX, arrow.EndY) <= hitRadius)
-            {
                 return DragMode.ArrowEndHandle;
-            }
         }
         else if (item is RectangleAnnotation rect)
         {
@@ -1173,8 +1669,10 @@ public partial class EditorWindow : Window
         }
 
         MarkDirty();
+        ApplyCropViewport();
         RedrawAll();
         UpdateToolbarState();
+        SyncPropertyControlsFromContext();
     }
 
     private void PerformRedo()
@@ -1192,8 +1690,10 @@ public partial class EditorWindow : Window
         }
 
         MarkDirty();
+        ApplyCropViewport();
         RedrawAll();
         UpdateToolbarState();
+        SyncPropertyControlsFromContext();
     }
 
     private void DeleteSelectedAnnotation()
@@ -1211,6 +1711,7 @@ public partial class EditorWindow : Window
             MarkDirty();
             RedrawAll();
             UpdateToolbarState();
+            SyncPropertyControlsFromContext();
         }
     }
 
@@ -1226,7 +1727,12 @@ public partial class EditorWindow : Window
 
     private async Task<bool> SaveNonDestructiveAsync(bool copyAfterSave)
     {
+        CommitCustomSizeTextBox();
         CommitInlineTextIfOpen();
+        if (_activeTool == EditorTool.Crop && _draftCropRect.Width >= 12 && _draftCropRect.Height >= 12)
+        {
+            CommitDraftCrop();
+        }
 
         try
         {
@@ -1295,9 +1801,26 @@ public partial class EditorWindow : Window
             return;
         }
 
-        if (IsInlineTextOpen)
+        if (IsInlineTextOpen || CustomSizeTextBox.IsKeyboardFocusWithin)
         {
             return;
+        }
+
+        if (_activeTool == EditorTool.Crop)
+        {
+            if (e.Key == Key.Enter)
+            {
+                CommitDraftCrop();
+                e.Handled = true;
+                return;
+            }
+
+            if (e.Key == Key.Escape)
+            {
+                SetActiveToolProgrammatically(EditorTool.Select);
+                e.Handled = true;
+                return;
+            }
         }
 
         if (ctrl && e.Key == Key.Z)
@@ -1384,11 +1907,16 @@ public partial class EditorWindow : Window
                     SetActiveToolProgrammatically(EditorTool.StepNumber);
                     e.Handled = true;
                     break;
+                case Key.C:
+                    SetActiveToolProgrammatically(EditorTool.Crop);
+                    e.Handled = true;
+                    break;
                 case Key.Escape:
                     _selectedId = null;
                     SetActiveToolProgrammatically(EditorTool.Select);
                     RedrawSelectionOverlay();
                     UpdateToolbarState();
+                    SyncPropertyControlsFromContext();
                     e.Handled = true;
                     break;
             }
@@ -1479,11 +2007,10 @@ public partial class EditorWindow : Window
             return;
         }
 
-        // Direct smooth zoom toward cursor (works with plain mouse wheel OR Ctrl + wheel!)
         double factor = e.Delta > 0 ? 1.15 : 1.0 / 1.15;
         Point cursorInViewport = e.GetPosition(CanvasScrollViewer);
-        Point cursorInImage = e.GetPosition(CanvasStage);
-        SetZoom(_zoom * factor, exitFitMode: true, anchorImagePoint: cursorInImage, anchorViewportPoint: cursorInViewport);
+        Point cursorInHost = e.GetPosition(CropViewportHost);
+        SetZoom(_zoom * factor, exitFitMode: true, anchorImagePoint: cursorInHost, anchorViewportPoint: cursorInViewport);
         e.Handled = true;
     }
 
@@ -1504,19 +2031,19 @@ public partial class EditorWindow : Window
 
     private void InitializeOptimalZoom()
     {
-        if (_imageWidth <= 0 || _imageHeight <= 0)
+        var active = GetActiveDisplayBounds();
+        if (active.Width <= 0 || active.Height <= 0)
         {
             return;
         }
 
         DpiScale dpi = VisualTreeHelper.GetDpi(this);
-        double nativeDipW = _imageWidth / Math.Max(0.5, dpi.DpiScaleX);
-        double nativeDipH = _imageHeight / Math.Max(0.5, dpi.DpiScaleY);
+        double nativeDipW = active.Width / Math.Max(0.5, dpi.DpiScaleX);
+        double nativeDipH = active.Height / Math.Max(0.5, dpi.DpiScaleY);
 
         double availW = Math.Max(200, CanvasScrollViewer.ViewportWidth - 48);
         double availH = Math.Max(160, CanvasScrollViewer.ViewportHeight - 48);
 
-        // Prefer razor-sharp 100% (1:1 physical pixels) whenever the capture fits in the viewport!
         if (nativeDipW <= availW && nativeDipH <= availH)
         {
             SetZoom(1.0, exitFitMode: true);
@@ -1529,14 +2056,15 @@ public partial class EditorWindow : Window
 
     private void ZoomToFit()
     {
-        if (_imageWidth <= 0 || _imageHeight <= 0)
+        var active = GetActiveDisplayBounds();
+        if (active.Width <= 0 || active.Height <= 0)
         {
             return;
         }
 
         DpiScale dpi = VisualTreeHelper.GetDpi(this);
-        double nativeDipW = _imageWidth / Math.Max(0.5, dpi.DpiScaleX);
-        double nativeDipH = _imageHeight / Math.Max(0.5, dpi.DpiScaleY);
+        double nativeDipW = active.Width / Math.Max(0.5, dpi.DpiScaleX);
+        double nativeDipH = active.Height / Math.Max(0.5, dpi.DpiScaleY);
 
         double availW = Math.Max(200, CanvasScrollViewer.ViewportWidth - 48);
         double availH = Math.Max(160, CanvasScrollViewer.ViewportHeight - 48);
@@ -1559,7 +2087,6 @@ public partial class EditorWindow : Window
 
         _zoom = Math.Clamp(zoom, 0.2, 5.0);
 
-        // Snap cleanly to exact 100% when passing near 1.0 for guaranteed razor-sharp 1:1 pixels
         if (Math.Abs(_zoom - 1.0) < 0.03)
         {
             _zoom = 1.0;
@@ -1572,7 +2099,6 @@ public partial class EditorWindow : Window
         StageZoomTransform.ScaleX = effectiveScaleX;
         StageZoomTransform.ScaleY = effectiveScaleY;
 
-        // Crisp 1:1 pixel sharpness at 100% and zoomed-in magnification; smooth anti-aliasing when zoomed out
         var scalingMode = (_zoom >= 0.995 && _zoom <= 1.005) || _zoom >= 1.5
             ? BitmapScalingMode.NearestNeighbor
             : BitmapScalingMode.HighQuality;
@@ -1635,10 +2161,7 @@ public partial class EditorWindow : Window
         }
     }
 
-    private void PushUndoSnapshot()
-    {
-        _undoRedo.PushUndoState(_document.Clone());
-    }
+    private void PushUndoSnapshot() => _undoRedo.PushUndoState(_document.Clone());
 
     private void MarkDirty()
     {
@@ -1659,6 +2182,17 @@ public partial class EditorWindow : Window
         StatusCountText.Text = count == 1
             ? "1 anotación editable"
             : $"{count} anotaciones editables";
+
+        bool inCropMode = _activeTool == EditorTool.Crop;
+        bool hasSavedCrop = _document.CropRect.HasValue && !_document.CropRect.Value.IsEmpty;
+
+        CropActionPanel.Visibility = (inCropMode || hasSavedCrop) ? Visibility.Visible : Visibility.Collapsed;
+        ApplyCropButton.Visibility = inCropMode ? Visibility.Visible : Visibility.Collapsed;
+        CancelCropButton.Visibility = inCropMode ? Visibility.Visible : Visibility.Collapsed;
+        CropPreviewSizeText.Visibility = inCropMode ? Visibility.Visible : Visibility.Collapsed;
+        ResetCropButton.Visibility = hasSavedCrop ? Visibility.Visible : Visibility.Collapsed;
+
+        UpdateDimensionsStatusText();
 
         if (_hasUnsavedChanges)
         {
@@ -1691,14 +2225,12 @@ public partial class EditorWindow : Window
     private static bool IsLightColor(string hex)
     {
         var (_, r, g, b) = AnnotationGeometryHelper.ParseArgbHex(hex);
-        double luminance = 0.299 * r + 0.587 * g + 0.114 * b;
-        return luminance > 185;
+        return (0.299 * r + 0.587 * g + 0.114 * b) > 185;
     }
 
     private static bool IsDarkColor(string hex)
     {
         var (_, r, g, b) = AnnotationGeometryHelper.ParseArgbHex(hex);
-        double luminance = 0.299 * r + 0.587 * g + 0.114 * b;
-        return luminance < 65;
+        return (0.299 * r + 0.587 * g + 0.114 * b) < 65;
     }
 }

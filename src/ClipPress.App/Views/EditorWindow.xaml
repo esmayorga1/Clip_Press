@@ -2,10 +2,10 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="ClipPress — Editor"
-        Width="1120"
-        Height="740"
-        MinWidth="760"
-        MinHeight="480"
+        Width="1160"
+        Height="760"
+        MinWidth="820"
+        MinHeight="500"
         WindowStartupLocation="CenterScreen"
         Background="{StaticResource WindowBackgroundBrush}"
         Foreground="{StaticResource TextPrimaryBrush}"
@@ -19,19 +19,20 @@
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="36"/>
         </Grid.RowDefinitions>
 
-        <!-- Top Toolbar (Strictly scoped: Select, Arrow, Box, Text, Step 1..N, Colors, Size, Undo/Redo, Delete, Save) -->
+        <!-- Row 0: Primary Tools & Save Bar -->
         <Border Grid.Row="0"
                 Background="{StaticResource ToolbarBackgroundBrush}"
-                BorderBrush="#1FFFFFFF"
+                BorderBrush="#1AFFFFFF"
                 BorderThickness="0,0,0,1"
-                Padding="12,8">
+                Padding="14,7">
             <DockPanel LastChildFill="False">
 
-                <!-- Left: Drawing Tools -->
+                <!-- Left: Tools -->
                 <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
                     <RadioButton x:Name="SelectToolButton"
                                  GroupName="EditorTools"
@@ -70,7 +71,7 @@
                                  Style="{StaticResource EditorToolRadioStyle}"
                                  Click="OnToolSelected"
                                  Tag="Rectangle"
-                                 ToolTip="Dibujar cuadro de color (R)">
+                                 ToolTip="Dibujar cuadro de color / tapar zona con fondo (R)">
                         <StackPanel Orientation="Horizontal">
                             <Path Data="M2,3 H14 V12 H2 Z"
                                   Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"
@@ -85,7 +86,7 @@
                                  Style="{StaticResource EditorToolRadioStyle}"
                                  Click="OnToolSelected"
                                  Tag="Text"
-                                 ToolTip="Insertar texto editable (T)">
+                                 ToolTip="Insertar texto editable con tamaño personalizado (T)">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="T"
                                        FontFamily="Georgia"
@@ -119,30 +120,32 @@
                         </StackPanel>
                     </RadioButton>
 
-                    <!-- Divider -->
-                    <Border Width="1" Height="22" Background="#22FFFFFF" Margin="8,0,10,0"/>
+                    <Border Width="1" Height="22" Background="#22FFFFFF" Margin="6,0,8,0"/>
 
-                    <!-- Color Swatches (populated dynamically for clean selection highlight) -->
-                    <StackPanel x:Name="ColorPalettePanel"
-                                Orientation="Horizontal"
-                                VerticalAlignment="Center"/>
+                    <RadioButton x:Name="CropToolButton"
+                                 GroupName="EditorTools"
+                                 Style="{StaticResource EditorToolRadioStyle}"
+                                 Click="OnToolSelected"
+                                 Tag="Crop"
+                                 ToolTip="Recortar imagen de forma no destructiva (C)">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Data="M4,1 V12 H15 M1,4 H12 V15"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"
+                                  StrokeThickness="1.7"
+                                  StrokeStartLineCap="Round"
+                                  StrokeEndLineCap="Round"
+                                  Width="14" Height="14" Stretch="Uniform" Margin="0,0,6,0"/>
+                            <TextBlock Text="Recortar" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </RadioButton>
 
-                    <!-- Divider -->
-                    <Border Width="1" Height="22" Background="#22FFFFFF" Margin="8,0,10,0"/>
-
-                    <!-- Size / Thickness Pills -->
-                    <RadioButton x:Name="SizeSmallRadio" GroupName="EditorSize" Style="{StaticResource SizePillRadioStyle}" Content="S" Tag="Small" Click="OnSizeSelected" ToolTip="Tamaño fino"/>
-                    <RadioButton x:Name="SizeMediumRadio" GroupName="EditorSize" Style="{StaticResource SizePillRadioStyle}" Content="M" Tag="Medium" IsChecked="True" Click="OnSizeSelected" ToolTip="Tamaño medio"/>
-                    <RadioButton x:Name="SizeLargeRadio" GroupName="EditorSize" Style="{StaticResource SizePillRadioStyle}" Content="L" Tag="Large" Click="OnSizeSelected" ToolTip="Tamaño grueso"/>
-
-                    <!-- Divider -->
-                    <Border Width="1" Height="22" Background="#22FFFFFF" Margin="8,0,10,0"/>
+                    <Border Width="1" Height="22" Background="#22FFFFFF" Margin="8,0,8,0"/>
 
                     <!-- Undo / Redo / Delete -->
                     <Button x:Name="UndoButton"
                             Style="{StaticResource SecondaryDockButtonStyle}"
                             Click="OnUndoClick"
-                            Padding="9,6"
+                            Padding="9,5"
                             Margin="0,0,4,0"
                             ToolTip="Deshacer (Ctrl+Z)"
                             IsEnabled="False"
@@ -151,7 +154,7 @@
                     <Button x:Name="RedoButton"
                             Style="{StaticResource SecondaryDockButtonStyle}"
                             Click="OnRedoClick"
-                            Padding="9,6"
+                            Padding="9,5"
                             Margin="0,0,4,0"
                             ToolTip="Rehacer (Ctrl+Y)"
                             IsEnabled="False"
@@ -160,7 +163,7 @@
                     <Button x:Name="DeleteButton"
                             Style="{StaticResource SecondaryDockButtonStyle}"
                             Click="OnDeleteSelectedClick"
-                            Padding="10,6"
+                            Padding="10,5"
                             ToolTip="Eliminar elemento seleccionado (Supr)"
                             IsEnabled="False"
                             Content="Eliminar"/>
@@ -171,6 +174,7 @@
                     <Button x:Name="SaveButton"
                             Style="{StaticResource SecondaryDockButtonStyle}"
                             Click="OnSaveClick"
+                            Padding="12,6"
                             Margin="0,0,6,0"
                             ToolTip="Guardar edición no destructiva (Ctrl+S)"
                             Content="Guardar"/>
@@ -178,15 +182,151 @@
                     <Button x:Name="SaveAndCopyButton"
                             Style="{StaticResource PrimaryDockButtonStyle}"
                             Click="OnSaveAndCopyClick"
+                            Padding="13,6"
                             ToolTip="Guardar edición y copiar al portapapeles (Ctrl+Shift+C)"
                             Content="Guardar y Copiar"/>
                 </StackPanel>
             </DockPanel>
         </Border>
 
-        <!-- Main Scrollable Canvas Viewport -->
+        <!-- Row 1: Contextual Properties Ribbon (Color, Custom Size Stepper, Box Fill, Crop Actions) -->
+        <Border Grid.Row="1"
+                Background="#FF141821"
+                BorderBrush="#1AFFFFFF"
+                BorderThickness="0,0,0,1"
+                Padding="14,6">
+            <DockPanel LastChildFill="False">
+                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+                    <!-- Color Swatches -->
+                    <TextBlock Text="Color:"
+                               Foreground="{StaticResource TextMutedBrush}"
+                               FontFamily="Segoe UI"
+                               FontSize="11.5"
+                               VerticalAlignment="Center"
+                               Margin="0,0,7,0"/>
+                    <StackPanel x:Name="ColorPalettePanel"
+                                Orientation="Horizontal"
+                                VerticalAlignment="Center"/>
+
+                    <Border Width="1" Height="20" Background="#22FFFFFF" Margin="10,0,12,0"/>
+
+                    <!-- Customizable Numeric Stepper (Stroke Thickness / Font Size / Step Radius) -->
+                    <TextBlock x:Name="SizeMetricLabel"
+                               Text="Grosor:"
+                               Foreground="{StaticResource TextMutedBrush}"
+                               FontFamily="Segoe UI"
+                               FontSize="11.5"
+                               VerticalAlignment="Center"
+                               Margin="0,0,6,0"/>
+
+                    <Button x:Name="DecreaseSizeButton"
+                            Style="{StaticResource SecondaryDockButtonStyle}"
+                            Content="−"
+                            FontSize="13"
+                            FontWeight="Bold"
+                            Padding="8,2"
+                            Margin="0,0,4,0"
+                            Click="OnDecreaseSizeClick"
+                            ToolTip="Disminuir tamaño / grosor"/>
+
+                    <TextBox x:Name="CustomSizeTextBox"
+                             Width="46"
+                             Height="26"
+                             Text="4"
+                             FontFamily="Consolas"
+                             FontSize="12"
+                             FontWeight="SemiBold"
+                             Foreground="{StaticResource TextPrimaryBrush}"
+                             Background="#FF1E2430"
+                             BorderBrush="#36FFFFFF"
+                             BorderThickness="1"
+                             CaretBrush="White"
+                             HorizontalContentAlignment="Center"
+                             VerticalContentAlignment="Center"
+                             PreviewKeyDown="OnCustomSizeTextBoxKeyDown"
+                             LostFocus="OnCustomSizeTextBoxLostFocus"
+                             ToolTip="Escribe un valor exacto y pulsa Enter"/>
+
+                    <TextBlock Text="px"
+                               Foreground="{StaticResource TextMutedBrush}"
+                               FontFamily="Consolas"
+                               FontSize="11"
+                               VerticalAlignment="Center"
+                               Margin="4,0,4,0"/>
+
+                    <Button x:Name="IncreaseSizeButton"
+                            Style="{StaticResource SecondaryDockButtonStyle}"
+                            Content="+"
+                            FontSize="13"
+                            FontWeight="Bold"
+                            Padding="8,2"
+                            Click="OnIncreaseSizeClick"
+                            ToolTip="Aumentar tamaño / grosor"/>
+
+                    <Border Width="1" Height="20" Background="#22FFFFFF" Margin="12,0,12,0"/>
+
+                    <!-- Box Background / Fill Selector (for transparent box or solid cover like white/black) -->
+                    <StackPanel x:Name="BoxFillPanel"
+                                Orientation="Horizontal"
+                                VerticalAlignment="Center">
+                        <TextBlock Text="Fondo cuadro:"
+                                   Foreground="{StaticResource TextMutedBrush}"
+                                   FontFamily="Segoe UI"
+                                   FontSize="11.5"
+                                   VerticalAlignment="Center"
+                                   Margin="0,0,7,0"/>
+                        <StackPanel x:Name="FillSwatchesPanel"
+                                    Orientation="Horizontal"
+                                    VerticalAlignment="Center"/>
+                    </StackPanel>
+                </StackPanel>
+
+                <!-- Right: Crop Action Controls (visible during Crop mode or when cropped) -->
+                <StackPanel x:Name="CropActionPanel"
+                            DockPanel.Dock="Right"
+                            Orientation="Horizontal"
+                            VerticalAlignment="Center"
+                            Visibility="Collapsed">
+                    <TextBlock x:Name="CropPreviewSizeText"
+                               Text=""
+                               Foreground="{StaticResource TextPrimaryBrush}"
+                               FontFamily="Consolas"
+                               FontSize="11.5"
+                               VerticalAlignment="Center"
+                               Margin="0,0,10,0"/>
+
+                    <Button x:Name="ApplyCropButton"
+                            Style="{StaticResource PrimaryDockButtonStyle}"
+                            Content="✓ Aplicar recorte"
+                            FontSize="11.5"
+                            Padding="10,4"
+                            Margin="0,0,6,0"
+                            Click="OnApplyCropClick"
+                            ToolTip="Aplicar recorte no destructivo (Enter)"/>
+
+                    <Button x:Name="CancelCropButton"
+                            Style="{StaticResource SecondaryDockButtonStyle}"
+                            Content="Cancelar"
+                            FontSize="11.5"
+                            Padding="9,4"
+                            Margin="0,0,6,0"
+                            Click="OnCancelCropClick"
+                            ToolTip="Cancelar recorte (Esc)"/>
+
+                    <Button x:Name="ResetCropButton"
+                            Style="{StaticResource SecondaryDockButtonStyle}"
+                            Content="Restaurar original"
+                            FontSize="11.5"
+                            Padding="9,4"
+                            Click="OnResetCropClick"
+                            ToolTip="Quitar recorte y volver a la captura completa"/>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- Row 2: Main Scrollable Canvas Viewport -->
         <ScrollViewer x:Name="CanvasScrollViewer"
-                      Grid.Row="1"
+                      Grid.Row="2"
                       Focusable="False"
                       HorizontalScrollBarVisibility="Auto"
                       VerticalScrollBarVisibility="Auto"
@@ -205,79 +345,102 @@
                         <DropShadowEffect BlurRadius="22" ShadowDepth="4" Opacity="0.55" Color="#000000"/>
                     </Border.Effect>
 
-                    <!-- Scaled image + annotation layers -->
-                    <Grid x:Name="CanvasStage">
-                        <Grid.LayoutTransform>
+                    <!-- Non-destructive crop viewport container (clips cleanly when cropped without shifting coordinates!) -->
+                    <Canvas x:Name="CropViewportHost"
+                            ClipToBounds="True">
+                        <Canvas.LayoutTransform>
                             <ScaleTransform x:Name="StageZoomTransform" ScaleX="1" ScaleY="1"/>
-                        </Grid.LayoutTransform>
+                        </Canvas.LayoutTransform>
 
-                        <!-- Base untouched original.png -->
-                        <Image x:Name="BaseCaptureImage"
-                               Stretch="None"
-                               SnapsToDevicePixels="True"
-                               UseLayoutRounding="True"
-                               RenderOptions.BitmapScalingMode="NearestNeighbor"/>
+                        <!-- Full-resolution image + annotation layers -->
+                        <Grid x:Name="CanvasStage"
+                              Canvas.Left="0"
+                              Canvas.Top="0">
 
-                        <!-- Interactive Vector Annotations Canvas -->
-                        <Canvas x:Name="AnnotationCanvas"
-                                Background="Transparent"
-                                ClipToBounds="True"
-                                MouseLeftButtonDown="OnCanvasMouseLeftButtonDown"
-                                MouseMove="OnCanvasMouseMove"
-                                MouseLeftButtonUp="OnCanvasMouseLeftButtonUp"/>
+                            <!-- Base untouched original.png -->
+                            <Image x:Name="BaseCaptureImage"
+                                   Stretch="None"
+                                   SnapsToDevicePixels="True"
+                                   UseLayoutRounding="True"
+                                   RenderOptions.BitmapScalingMode="NearestNeighbor"/>
 
-                        <!-- Selection outline & drag handles overlay -->
-                        <Canvas x:Name="SelectionOverlayCanvas"
-                                IsHitTestVisible="False"
-                                ClipToBounds="False"/>
+                            <!-- Interactive Vector Annotations Canvas -->
+                            <Canvas x:Name="AnnotationCanvas"
+                                    Background="Transparent"
+                                    ClipToBounds="True"
+                                    MouseLeftButtonDown="OnCanvasMouseLeftButtonDown"
+                                    MouseMove="OnCanvasMouseMove"
+                                    MouseLeftButtonUp="OnCanvasMouseLeftButtonUp"/>
 
-                        <!-- Inline Text Input Overlay (appears only while creating/editing text) -->
-                        <Canvas x:Name="InlineEditorCanvas"
-                                ClipToBounds="False">
-                            <StackPanel x:Name="InlineTextContainer"
-                                        Orientation="Horizontal"
-                                        Visibility="Collapsed">
-                                <TextBox x:Name="InlineTextBox"
-                                         MinWidth="130"
-                                         MaxWidth="520"
-                                         Padding="8,5"
-                                         AcceptsReturn="True"
-                                         TextWrapping="Wrap"
-                                         FontFamily="Segoe UI"
-                                         FontWeight="Bold"
-                                         FontSize="20"
-                                         Foreground="White"
-                                         Background="#E61E1E1E"
-                                         BorderBrush="{StaticResource AccentBrush}"
-                                         BorderThickness="1.5"
-                                         CaretBrush="White"
-                                         PreviewKeyDown="OnInlineTextBoxPreviewKeyDown"
-                                         LostKeyboardFocus="OnInlineTextBoxLostFocus"/>
-                                <Button x:Name="InlineTextConfirmButton"
-                                        Style="{StaticResource PrimaryDockButtonStyle}"
-                                        Content="✓"
-                                        Padding="8,4"
-                                        Margin="4,0,0,0"
-                                        VerticalAlignment="Top"
-                                        Click="OnInlineTextConfirmClick"
-                                        ToolTip="Confirmar texto (Enter)"/>
-                                <Button x:Name="InlineTextCancelButton"
-                                        Style="{StaticResource SecondaryDockButtonStyle}"
-                                        Content="✕"
-                                        Padding="7,4"
-                                        Margin="3,0,0,0"
-                                        VerticalAlignment="Top"
-                                        Click="OnInlineTextCancelClick"
-                                        ToolTip="Cancelar (Esc)"/>
-                            </StackPanel>
-                        </Canvas>
-                    </Grid>
+                            <!-- Selection outline & drag handles overlay -->
+                            <Canvas x:Name="SelectionOverlayCanvas"
+                                    IsHitTestVisible="False"
+                                    ClipToBounds="False"/>
+
+                            <!-- Interactive Crop Dimming Scrim & Frame -->
+                            <Canvas x:Name="CropOverlayCanvas"
+                                    IsHitTestVisible="False"
+                                    ClipToBounds="True"
+                                    Visibility="Collapsed">
+                                <Path x:Name="CropDimScrimPath"
+                                      Fill="#8C000000"
+                                      IsHitTestVisible="False"/>
+                                <Border x:Name="CropSelectionBorder"
+                                        BorderBrush="White"
+                                        BorderThickness="2"
+                                        Background="Transparent"
+                                        IsHitTestVisible="False"
+                                        Visibility="Collapsed"/>
+                            </Canvas>
+
+                            <!-- Inline Text Input Overlay (appears only while creating/editing text) -->
+                            <Canvas x:Name="InlineEditorCanvas"
+                                    ClipToBounds="False">
+                                <StackPanel x:Name="InlineTextContainer"
+                                            Orientation="Horizontal"
+                                            Visibility="Collapsed">
+                                    <TextBox x:Name="InlineTextBox"
+                                             MinWidth="130"
+                                             MaxWidth="520"
+                                             Padding="8,5"
+                                             AcceptsReturn="True"
+                                             TextWrapping="Wrap"
+                                             FontFamily="Segoe UI"
+                                             FontWeight="Bold"
+                                             FontSize="20"
+                                             Foreground="White"
+                                             Background="#E61E1E1E"
+                                             BorderBrush="{StaticResource AccentBrush}"
+                                             BorderThickness="1.5"
+                                             CaretBrush="White"
+                                             PreviewKeyDown="OnInlineTextBoxPreviewKeyDown"
+                                             LostKeyboardFocus="OnInlineTextBoxLostFocus"/>
+                                    <Button x:Name="InlineTextConfirmButton"
+                                            Style="{StaticResource PrimaryDockButtonStyle}"
+                                            Content="✓"
+                                            Padding="8,4"
+                                            Margin="4,0,0,0"
+                                            VerticalAlignment="Top"
+                                            Click="OnInlineTextConfirmClick"
+                                            ToolTip="Confirmar texto (Enter)"/>
+                                    <Button x:Name="InlineTextCancelButton"
+                                            Style="{StaticResource SecondaryDockButtonStyle}"
+                                            Content="✕"
+                                            Padding="7,4"
+                                            Margin="3,0,0,0"
+                                            VerticalAlignment="Top"
+                                            Click="OnInlineTextCancelClick"
+                                            ToolTip="Cancelar (Esc)"/>
+                                </StackPanel>
+                            </Canvas>
+                        </Grid>
+                    </Canvas>
                 </Border>
             </Grid>
         </ScrollViewer>
 
-        <!-- Bottom Status Bar -->
-        <Border Grid.Row="2"
+        <!-- Row 3: Bottom Status Bar -->
+        <Border Grid.Row="3"
                 Background="{StaticResource ToolbarBackgroundBrush}"
                 BorderBrush="#1FFFFFFF"
                 BorderThickness="0,1,0,0"
