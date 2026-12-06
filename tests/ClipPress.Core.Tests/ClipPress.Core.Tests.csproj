@@ -25,6 +25,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\ClipPress.Core\ClipPress.Core.csproj" />
     <ProjectReference Include="..\..\src\ClipPress.Infrastructure\ClipPress.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\ClipPress.Cli\ClipPress.Cli.csproj" />
   </ItemGroup>
 
 </Project>
