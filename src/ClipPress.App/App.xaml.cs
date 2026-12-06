@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -94,6 +95,7 @@ public partial class App : Application
         _trayIconService.CaptureRequested += (_, _) => _ = HandleCaptureRequestedAsync();
         _trayIconService.EditLastCaptureRequested += (_, _) => _ = HandleEditLastCaptureAsync();
         _trayIconService.HistoryRequested += (_, _) => _ = HandleHistoryRequestedAsync();
+        _trayIconService.OpenFolderRequested += (_, _) => _ = HandleOpenCapturesFolderAsync();
         _trayIconService.TopDockVisibilityChanged += (_, visible) => SetTopDockVisibility(visible);
         _trayIconService.ExitRequested += (_, _) => Shutdown(0);
 
@@ -264,6 +266,29 @@ public partial class App : Application
         }
 
         await _historyDockWindow.ToggleAsync();
+    }
+
+    private async Task HandleOpenCapturesFolderAsync()
+    {
+        if (_captureRepository is null)
+        {
+            return;
+        }
+
+        try
+        {
+            // Ensure any legacy flat captures are already organized into yyyy-MM-dd folders before opening Explorer.
+            _ = await _captureRepository.ListCapturesAsync();
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = _captureRepository.RootDirectory,
+                UseShellExecute = true
+            });
+        }
+        catch (Exception ex)
+        {
+            _trayIconService?.ShowNotification("No se pudo abrir la carpeta", ex.Message);
+        }
     }
 
     private async Task<IpcResponse> HandleIpcRequestAsync(IpcRequest request)
