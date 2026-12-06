@@ -2,6 +2,18 @@
 
 Todos los cambios relevantes de **ClipPress** se documentan en este archivo siguiendo [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y [Semantic Versioning](https://semver.org/).
 
+## [1.1.0] - 2026-12-05
+
+### Added
+- **Hito 8 (Servidor MCP Nativo, Skill Universal y Guías Multi-Agente)**:
+  - `ClipPressMcpServer` (`ClipPress.Cli.exe mcp`): servidor Model Context Protocol (`2024-11-05`) sobre `stdio` JSON-RPC 2.0 sin dependencias externas, exponiendo 9 herramientas (`clippress_status`, `clippress_list_windows`, `clippress_capture`, `clippress_list_captures`, `clippress_get_capture`, `clippress_annotate_workflow`, `clippress_copy_to_clipboard`, `clippress_control_ui`, `clippress_delete_capture`) y 3 recursos (`clippress://status`, `clippress://captures`, `clippress://guide/workflow`).
+  - Skill universal `.agents/skills/clippress/SKILL.md`, manifiesto `AGENTS.md`, guía multi-agente `docs/AI_AGENTS.md` (Antigravity, Codex, OpenClaw, Claude Code, Cursor) y script instalador `scripts/install-agent-skill.ps1`.
+  - Suite de pruebas unitarias del protocolo MCP (`McpServerTests`) y publicación `Release` single-file de `ClipPress.App.exe` + `ClipPress.Cli.exe`.
+- **Hito 7 (CLI JSON para Agentes, Flujos por Lotes e IPC con GUI Viva)**:
+  - `AnnotationWorkflowService` en `ClipPress.Core` para crear/eliminar flujos visuales paso a paso (`1..N`, flechas, cuadros, texto) en una sola operación atómica.
+  - Puente IPC local seguro (`ClipPress_IPC_v1`, `CurrentUserOnly`) entre agentes y `ClipPress.App`.
+  - Proyecto `ClipPress.Cli` con interfaz JSON determinista para automatización.
+
 ## [1.0.0] - 2026-12-05
 
 ### Added

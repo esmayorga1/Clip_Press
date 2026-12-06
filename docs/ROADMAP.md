@@ -37,3 +37,13 @@ Cada hito se desarrolla en la rama `dev`, se verifica con compilación, pruebas 
 - [x] Revisión integral de rendimiento, nitidez 1:1 DPI `PerMonitorV2`, zoom/paneo, editor de texto en sitio, modernización visual y manejo de errores.
 - [x] Generación de ejecutable `Release` listo para uso diario (`publish/win-x64/ClipPress.App.exe`) y lanzador `Abrir_ClipPress.bat`.
 - [x] Actualización final de `README.md`, `CHANGELOG.md` y merge definitivo a `main` con etiqueta `v1.0.0`.
+
+## Hito 7 (v1.1-A) — CLI JSON para Agentes + Anotación por Lotes + IPC Vivo
+- [x] `AnnotationWorkflowService` para construir/editar flujos visuales completos de forma atómica y no destructiva.
+- [x] Puente IPC local por Named Pipe (`ClipPress_IPC_v1`, `CurrentUserOnly`) entre `ClipPress.Cli` y `ClipPress.App`.
+- [x] Proyecto `ClipPress.Cli` con comandos JSON completos (`status`, `windows`, `capture`, `list`, `get`, `annotate`, `copy`, `open`, `history`, `refresh`, `interactive`, `delete`).
+
+## Hito 8 (v1.1-B) — Servidor MCP Nativo + Skill Universal + Release v1.1.0
+- [x] Servidor MCP nativo (`ClipPress.Cli.exe mcp`) sobre `stdio` JSON-RPC 2.0 (9 herramientas + 3 recursos + pruebas unitarias).
+- [x] Skill portable (`.agents/skills/clippress/SKILL.md`), `AGENTS.md`, guía multi-agente (`docs/AI_AGENTS.md`) e instalador (`scripts/install-agent-skill.ps1`).
+- [x] Publicación `Release` de `ClipPress.App.exe` y `ClipPress.Cli.exe` y cierre `v1.1.0` en `main`.

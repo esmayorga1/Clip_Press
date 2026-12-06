@@ -6,6 +6,7 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
+using ClipPress.Cli.Mcp;
 using ClipPress.Cli.Services;
 using ClipPress.Core.Models;
 using ClipPress.Core.Services;
@@ -59,6 +60,13 @@ public static class Program
         {
             switch (command)
             {
+                case "mcp":
+                {
+                    var mcpServer = new ClipPressMcpServer(facade);
+                    await mcpServer.RunStdioLoopAsync(Console.In, Console.Out);
+                    return 0;
+                }
+
                 case "status":
                     WriteJson(await facade.GetStatusAsync());
                     return 0;
@@ -509,6 +517,7 @@ Comandos:
   history [--hide]                        Muestra u oculta la ventanita de bandeja en vivo
   refresh                                 Refresca la bandeja viva si está abierta
   interactive                             Inicia el overlay interactivo de captura en la GUI
-  delete <id>                             Elimina una captura guardada");
+  delete <id>                             Elimina una captura guardada
+  mcp                                     Inicia el servidor MCP nativo (stdio JSON-RPC 2.0)");
     }
 }
