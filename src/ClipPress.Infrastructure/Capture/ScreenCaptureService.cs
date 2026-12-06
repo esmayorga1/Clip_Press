@@ -3,13 +3,13 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Forms;
 using System.Windows.Interop;
 using System.Windows.Media.Imaging;
 using ClipPress.Core.Interfaces;
 using ClipPress.Core.Models;
-using System.Windows.Forms;
-using System.Runtime.InteropServices;
 
 namespace ClipPress.Infrastructure.Capture;
 
@@ -104,10 +104,14 @@ public sealed class FrozenScreenSnapshot : IDisposable
 }
 
 /// <summary>
-/// Captures the multi-monitor Windows virtual desktop using GDI+ with CAPTUREBLT support.
+/// Captures the multi-monitor Windows virtual desktop using native Win32 BitBlt
+/// (SRCCOPY | CAPTUREBLT) so layered windows are captured cleanly without .NET enum restrictions.
 /// </summary>
 public sealed class ScreenCaptureService : IScreenCapturer
 {
+    private const uint SRCCOPY = 0x00CC0020;
+    private const uint CAPTUREBLT = 0x40000000;
+
     public PixelRect GetVirtualScreenBounds()
     {
         var vs = SystemInformation.VirtualScreen;
@@ -117,18 +121,7 @@ public sealed class ScreenCaptureService : IScreenCapturer
     public FrozenScreenSnapshot CaptureVirtualDesktop()
     {
         PixelRect bounds = GetVirtualScreenBounds();
-        var bitmap = new Bitmap(bounds.Width, bounds.Height, PixelFormat.Format32bppArgb);
-        using (var g = Graphics.FromImage(bitmap))
-        {
-            g.CopyFromScreen(
-                bounds.X,
-                bounds.Y,
-                0,
-                0,
-                new System.Drawing.Size(bounds.Width, bounds.Height),
-                CopyPixelOperation.SourceCopy | CopyPixelOperation.CaptureBlt);
-        }
-
+        var bitmap = CaptureRegionBitmap(bounds);
         return new FrozenScreenSnapshot(bounds, bitmap);
     }
 
@@ -139,21 +132,65 @@ public sealed class ScreenCaptureService : IScreenCapturer
             throw new ArgumentException("Region must have positive width and height.", nameof(region));
         }
 
-        using var bitmap = new Bitmap(region.Width, region.Height, PixelFormat.Format32bppArgb);
-        using (var g = Graphics.FromImage(bitmap))
-        {
-            g.CopyFromScreen(
-                region.X,
-                region.Y,
-                0,
-                0,
-                new System.Drawing.Size(region.Width, region.Height),
-                CopyPixelOperation.SourceCopy | CopyPixelOperation.CaptureBlt);
-        }
-
+        using var bitmap = CaptureRegionBitmap(region);
         using var ms = new MemoryStream();
         bitmap.Save(ms, ImageFormat.Png);
         return ms.ToArray();
+    }
+
+    private static Bitmap CaptureRegionBitmap(PixelRect region)
+    {
+        var bitmap = new Bitmap(region.Width, region.Height, PixelFormat.Format32bppArgb);
+        IntPtr desktopDc = GetDC(IntPtr.Zero);
+        if (desktopDc == IntPtr.Zero)
+        {
+            bitmap.Dispose();
+            throw new InvalidOperationException("No se pudo obtener el contexto de pantalla (GetDC).");
+        }
+
+        try
+        {
+            using var graphics = Graphics.FromImage(bitmap);
+            IntPtr destDc = graphics.GetHdc();
+            try
+            {
+                bool ok = BitBlt(
+                    destDc,
+                    0,
+                    0,
+                    region.Width,
+                    region.Height,
+                    desktopDc,
+                    region.X,
+                    region.Y,
+                    SRCCOPY | CAPTUREBLT);
+
+                if (!ok)
+                {
+                    // Fallback to standard SRCCOPY if CAPTUREBLT is unavailable on a restricted desktop.
+                    BitBlt(
+                        destDc,
+                        0,
+                        0,
+                        region.Width,
+                        region.Height,
+                        desktopDc,
+                        region.X,
+                        region.Y,
+                        SRCCOPY);
+                }
+            }
+            finally
+            {
+                graphics.ReleaseHdc(destDc);
+            }
+        }
+        finally
+        {
+            ReleaseDC(IntPtr.Zero, desktopDc);
+        }
+
+        return bitmap;
     }
 
     public static byte[] CreateThumbnailPng(byte[] sourcePngBytes, int maxWidth = 320, int maxHeight = 200)
@@ -182,4 +219,23 @@ public sealed class ScreenCaptureService : IScreenCapturer
         thumb.Save(outputStream, ImageFormat.Png);
         return outputStream.ToArray();
     }
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetDC(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern int ReleaseDC(IntPtr hWnd, IntPtr hDC);
+
+    [DllImport("gdi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool BitBlt(
+        IntPtr hdcDest,
+        int nXDest,
+        int nYDest,
+        int nWidth,
+        int nHeight,
+        IntPtr hdcSrc,
+        int nXSrc,
+        int nYSrc,
+        uint dwRop);
 }

@@ -175,8 +175,8 @@ public sealed class GdiAnnotationRenderer : IAnnotationRenderer
         var bgRect = new RectangleF(
             (float)text.X,
             (float)text.Y,
-            measured.Width + padX * 2,
-            measured.Height + padY * 2);
+            Math.Max(12f, measured.Width) + padX * 2,
+            Math.Max(fontSizePx, measured.Height) + padY * 2);
 
         Color bgColor = ToColor(text.BackgroundColorHex, defaultA: 204, defaultR: 30, defaultG: 30, defaultB: 30);
         if (bgColor.A > 0)
@@ -239,13 +239,18 @@ public sealed class GdiAnnotationRenderer : IAnnotationRenderer
     private static GraphicsPath CreateRoundedRectPath(RectangleF bounds, float radius)
     {
         var path = new GraphicsPath();
-        if (radius <= 0.5f)
+        if (radius <= 0.5f || bounds.Width <= 1f || bounds.Height <= 1f)
         {
             path.AddRectangle(bounds);
             return path;
         }
 
         float d = Math.Min(radius * 2f, Math.Min(bounds.Width, bounds.Height));
+        if (d <= 0.5f)
+        {
+            path.AddRectangle(bounds);
+            return path;
+        }
         path.AddArc(bounds.X, bounds.Y, d, d, 180, 90);
         path.AddArc(bounds.Right - d, bounds.Y, d, d, 270, 90);
         path.AddArc(bounds.Right - d, bounds.Bottom - d, d, d, 0, 90);

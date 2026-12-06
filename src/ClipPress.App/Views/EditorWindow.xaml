@@ -12,13 +12,15 @@
         SnapsToDevicePixels="True"
         UseLayoutRounding="True"
         PreviewKeyDown="OnWindowPreviewKeyDown"
+        PreviewKeyUp="OnWindowPreviewKeyUp"
+        SizeChanged="OnWindowSizeChanged"
         Closing="OnWindowClosing">
 
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
-            <RowDefinition Height="30"/>
+            <RowDefinition Height="36"/>
         </Grid.RowDefinitions>
 
         <!-- Top Toolbar (Strictly scoped: Select, Arrow, Box, Text, Step 1..N, Colors, Size, Undo/Redo, Delete, Save) -->
@@ -185,13 +187,17 @@
         <!-- Main Scrollable Canvas Viewport -->
         <ScrollViewer x:Name="CanvasScrollViewer"
                       Grid.Row="1"
+                      Focusable="False"
                       HorizontalScrollBarVisibility="Auto"
                       VerticalScrollBarVisibility="Auto"
                       Background="#FF0E1015"
-                      PreviewMouseWheel="OnViewportPreviewMouseWheel">
+                      PreviewMouseWheel="OnViewportPreviewMouseWheel"
+                      PreviewMouseDown="OnViewportPreviewMouseDown"
+                      PreviewMouseMove="OnViewportPreviewMouseMove"
+                      PreviewMouseUp="OnViewportPreviewMouseUp">
             <Grid HorizontalAlignment="Center"
                   VerticalAlignment="Center"
-                  Margin="28">
+                  Margin="24">
                 <Border BorderBrush="#33FFFFFF"
                         BorderThickness="1"
                         Background="#FF161920">
@@ -209,7 +215,8 @@
                         <Image x:Name="BaseCaptureImage"
                                Stretch="None"
                                SnapsToDevicePixels="True"
-                               RenderOptions.BitmapScalingMode="HighQuality"/>
+                               UseLayoutRounding="True"
+                               RenderOptions.BitmapScalingMode="NearestNeighbor"/>
 
                         <!-- Interactive Vector Annotations Canvas -->
                         <Canvas x:Name="AnnotationCanvas"
@@ -227,21 +234,42 @@
                         <!-- Inline Text Input Overlay (appears only while creating/editing text) -->
                         <Canvas x:Name="InlineEditorCanvas"
                                 ClipToBounds="False">
-                            <TextBox x:Name="InlineTextBox"
-                                     Visibility="Collapsed"
-                                     MinWidth="90"
-                                     Padding="8,5"
-                                     AcceptsReturn="True"
-                                     FontFamily="Segoe UI"
-                                     FontWeight="Bold"
-                                     FontSize="18"
-                                     Foreground="White"
-                                     Background="#E61E1E1E"
-                                     BorderBrush="{StaticResource AccentBrush}"
-                                     BorderThickness="1.5"
-                                     CaretBrush="White"
-                                     PreviewKeyDown="OnInlineTextBoxPreviewKeyDown"
-                                     LostFocus="OnInlineTextBoxLostFocus"/>
+                            <StackPanel x:Name="InlineTextContainer"
+                                        Orientation="Horizontal"
+                                        Visibility="Collapsed">
+                                <TextBox x:Name="InlineTextBox"
+                                         MinWidth="130"
+                                         MaxWidth="520"
+                                         Padding="8,5"
+                                         AcceptsReturn="True"
+                                         TextWrapping="Wrap"
+                                         FontFamily="Segoe UI"
+                                         FontWeight="Bold"
+                                         FontSize="20"
+                                         Foreground="White"
+                                         Background="#E61E1E1E"
+                                         BorderBrush="{StaticResource AccentBrush}"
+                                         BorderThickness="1.5"
+                                         CaretBrush="White"
+                                         PreviewKeyDown="OnInlineTextBoxPreviewKeyDown"
+                                         LostKeyboardFocus="OnInlineTextBoxLostFocus"/>
+                                <Button x:Name="InlineTextConfirmButton"
+                                        Style="{StaticResource PrimaryDockButtonStyle}"
+                                        Content="✓"
+                                        Padding="8,4"
+                                        Margin="4,0,0,0"
+                                        VerticalAlignment="Top"
+                                        Click="OnInlineTextConfirmClick"
+                                        ToolTip="Confirmar texto (Enter)"/>
+                                <Button x:Name="InlineTextCancelButton"
+                                        Style="{StaticResource SecondaryDockButtonStyle}"
+                                        Content="✕"
+                                        Padding="7,4"
+                                        Margin="3,0,0,0"
+                                        VerticalAlignment="Top"
+                                        Click="OnInlineTextCancelClick"
+                                        ToolTip="Cancelar (Esc)"/>
+                            </StackPanel>
                         </Canvas>
                     </Grid>
                 </Border>
@@ -253,7 +281,7 @@
                 Background="{StaticResource ToolbarBackgroundBrush}"
                 BorderBrush="#1FFFFFFF"
                 BorderThickness="0,1,0,0"
-                Padding="12,0">
+                Padding="16,0">
             <DockPanel LastChildFill="False">
                 <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock x:Name="StatusDimensionsText"
@@ -273,27 +301,69 @@
                                FontWeight="Medium"/>
                 </StackPanel>
 
-                <!-- Zoom controls -->
+                <!-- Prominent Zoom Controls (Wheel, -, Slider, +, 100%, Fit) -->
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button Content="Ajustar"
+                    <TextBlock Text="Rueda: zoom • Espacio+Arrastrar: mover"
+                               Foreground="#FF6D7688"
+                               FontFamily="Segoe UI"
+                               FontSize="10.5"
+                               VerticalAlignment="Center"
+                               Margin="0,0,12,0"/>
+
+                    <Button Content="−"
                             Style="{StaticResource SecondaryDockButtonStyle}"
                             Padding="8,2"
-                            FontSize="11"
-                            Margin="0,0,4,0"
-                            Click="OnZoomFitClick"/>
+                            FontSize="13"
+                            FontWeight="Bold"
+                            Margin="0,0,6,0"
+                            Click="OnZoomOutClick"
+                            ToolTip="Alejar (Rueda abajo / Ctrl+-)"/>
+
+                    <Slider x:Name="ZoomSlider"
+                            Minimum="20"
+                            Maximum="500"
+                            Value="100"
+                            Width="116"
+                            VerticalAlignment="Center"
+                            Margin="0,0,6,0"
+                            Focusable="False"
+                            IsSnapToTickEnabled="False"
+                            ValueChanged="OnZoomSliderValueChanged"
+                            ToolTip="Desliza para acercar o alejar"/>
+
+                    <Button Content="+"
+                            Style="{StaticResource SecondaryDockButtonStyle}"
+                            Padding="8,2"
+                            FontSize="13"
+                            FontWeight="Bold"
+                            Margin="0,0,8,0"
+                            Click="OnZoomInClick"
+                            ToolTip="Acercar (Rueda arriba / Ctrl++)"/>
+
                     <Button Content="100%"
                             Style="{StaticResource SecondaryDockButtonStyle}"
-                            Padding="8,2"
+                            Padding="8,2.5"
+                            FontSize="11"
+                            Margin="0,0,4,0"
+                            Click="OnZoomActualClick"
+                            ToolTip="Tamaño real 1:1 nítido (Ctrl+0)"/>
+
+                    <Button Content="Ajustar"
+                            Style="{StaticResource SecondaryDockButtonStyle}"
+                            Padding="8,2.5"
                             FontSize="11"
                             Margin="0,0,8,0"
-                            Click="OnZoomActualClick"/>
+                            Click="OnZoomFitClick"
+                            ToolTip="Ajustar a la ventana (Ctrl+1)"/>
+
                     <TextBlock x:Name="StatusZoomText"
                                Text="100%"
-                               Foreground="{StaticResource TextMutedBrush}"
+                               Foreground="{StaticResource TextPrimaryBrush}"
                                FontFamily="Consolas"
                                FontSize="11.5"
+                               FontWeight="SemiBold"
                                VerticalAlignment="Center"
-                               MinWidth="42"
+                               MinWidth="44"
                                TextAlignment="Right"/>
                 </StackPanel>
             </DockPanel>

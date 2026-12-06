@@ -15,16 +15,17 @@ namespace ClipPress.App.Views;
 /// </summary>
 public partial class TopDockWindow : Window
 {
-    private const double CollapsedOffsetY = -49.0;
+    private const double CollapsedOffsetY = -54.0;
     private const double ExpandedOffsetY = 0.0;
     private const double CollapsedTriggerHeight = 14.0;
-    private const double ExpandedPanelHeight = 58.0;
+    private const double ExpandedPanelHeight = 64.0;
     private static readonly TimeSpan CollapseGraceDelay = TimeSpan.FromMilliseconds(260);
 
     private readonly DispatcherTimer _cursorPollTimer;
     private bool _isExpanded;
     private bool _isSuppressed;
     private DateTime? _cursorLeftAtUtc;
+    private DateTime? _peekUntilUtc;
 
     public event EventHandler? CaptureClicked;
     public event EventHandler? HistoryClicked;
@@ -98,6 +99,18 @@ public partial class TopDockWindow : Window
     {
         RepositionToPrimaryTopCenter();
         _cursorPollTimer.Start();
+        PeekBriefly(TimeSpan.FromSeconds(2.8));
+    }
+
+    public void PeekBriefly(TimeSpan duration)
+    {
+        if (_isSuppressed || !IsVisible)
+        {
+            return;
+        }
+
+        _peekUntilUtc = DateTime.UtcNow + duration;
+        AnimateDock(expand: true);
     }
 
     private void OnClosed(object? sender, EventArgs e)
@@ -143,8 +156,9 @@ public partial class TopDockWindow : Window
             isExpanded: _isExpanded);
 
         bool contextMenuOpen = DockPanel.ContextMenu?.IsOpen == true;
+        bool isPeeking = _peekUntilUtc.HasValue && DateTime.UtcNow < _peekUntilUtc.Value;
 
-        if (inZone || contextMenuOpen)
+        if (inZone || contextMenuOpen || isPeeking)
         {
             _cursorLeftAtUtc = null;
             if (!_isExpanded)
@@ -154,6 +168,7 @@ public partial class TopDockWindow : Window
         }
         else if (_isExpanded)
         {
+            _peekUntilUtc = null;
             _cursorLeftAtUtc ??= DateTime.UtcNow;
             if (DateTime.UtcNow - _cursorLeftAtUtc.Value >= CollapseGraceDelay)
             {
@@ -178,14 +193,22 @@ public partial class TopDockWindow : Window
     {
         _isExpanded = expand;
 
-        var animation = new DoubleAnimation
+        var slideAnimation = new DoubleAnimation
         {
             To = expand ? ExpandedOffsetY : CollapsedOffsetY,
-            Duration = TimeSpan.FromMilliseconds(expand ? 165 : 190),
+            Duration = TimeSpan.FromMilliseconds(expand ? 210 : 220),
+            EasingFunction = new QuinticEase { EasingMode = EasingMode.EaseOut }
+        };
+
+        var fadeAnimation = new DoubleAnimation
+        {
+            To = expand ? 1.0 : 0.0,
+            Duration = TimeSpan.FromMilliseconds(expand ? 180 : 140),
             EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
         };
 
-        DockTranslate.BeginAnimation(TranslateTransform.YProperty, animation);
+        DockTranslate.BeginAnimation(TranslateTransform.YProperty, slideAnimation);
+        ContentRow.BeginAnimation(OpacityProperty, fadeAnimation);
     }
 
     private void CollapseImmediate()
@@ -193,7 +216,9 @@ public partial class TopDockWindow : Window
         _isExpanded = false;
         _cursorLeftAtUtc = null;
         DockTranslate.BeginAnimation(TranslateTransform.YProperty, null);
+        ContentRow.BeginAnimation(OpacityProperty, null);
         DockTranslate.Y = CollapsedOffsetY;
+        ContentRow.Opacity = 0.0;
     }
 
     private void OnCaptureButtonClick(object sender, RoutedEventArgs e)
