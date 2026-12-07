@@ -23,6 +23,7 @@ public sealed class TrayIconService : IDisposable
     public event EventHandler? EditLastCaptureRequested;
     public event EventHandler? HistoryRequested;
     public event EventHandler? OpenFolderRequested;
+    public event EventHandler? ConfigureStorageRequested;
     public event EventHandler? ConfigureShortcutRequested;
     public event EventHandler<bool>? TopDockVisibilityChanged;
     public event EventHandler? ExitRequested;
@@ -43,6 +44,9 @@ public sealed class TrayIconService : IDisposable
         var openFolderItem = new ToolStripMenuItem("Abrir carpeta por días");
         openFolderItem.Click += (_, _) => OpenFolderRequested?.Invoke(this, EventArgs.Empty);
 
+        var changeFolderItem = new ToolStripMenuItem("Cambiar carpeta de guardado...");
+        changeFolderItem.Click += (_, _) => ConfigureStorageRequested?.Invoke(this, EventArgs.Empty);
+
         var shortcutItem = new ToolStripMenuItem("Configurar atajo de captura...");
         shortcutItem.Click += (_, _) => ConfigureShortcutRequested?.Invoke(this, EventArgs.Empty);
 
@@ -62,6 +66,7 @@ public sealed class TrayIconService : IDisposable
         menu.Items.Add(_editLastItem);
         menu.Items.Add(_historyItem);
         menu.Items.Add(openFolderItem);
+        menu.Items.Add(changeFolderItem);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(shortcutItem);
         menu.Items.Add(_toggleTopDockItem);

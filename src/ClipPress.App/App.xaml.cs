@@ -42,6 +42,7 @@ public partial class App : Application
     private ClipPressIpcServer? _ipcServer;
     private bool _isCapturing;
     private bool _isConfiguringShortcut;
+    private bool _isConfiguringStorage;
     private bool _isExiting;
 
     protected override void OnStartup(StartupEventArgs e)
@@ -72,9 +73,9 @@ public partial class App : Application
             return;
         }
 
-        _captureRepository = new FileCaptureRepository();
         _settingsRepository = new FileSettingsRepository();
         _appSettings = _settingsRepository.Load();
+        _captureRepository = CreateCaptureRepositorySafe(_appSettings.CapturesDirectory, out string? storageWarning);
         _annotationRenderer = new GdiAnnotationRenderer();
         _clipboardService = new SmartClipboardService();
         _screenCaptureService = new ScreenCaptureService();
@@ -92,6 +93,7 @@ public partial class App : Application
         _topDockWindow.CaptureClicked += (_, _) => _ = HandleCaptureRequestedAsync();
         _topDockWindow.HistoryClicked += (_, _) => _ = HandleHistoryRequestedAsync();
         _topDockWindow.ConfigureShortcutRequested += (_, _) => HandleConfigureShortcut();
+        _topDockWindow.ConfigureStorageRequested += (_, _) => _ = HandleConfigureStorageFolderAsync();
         _topDockWindow.HideDockRequested += (_, _) => SetTopDockVisibility(false);
         _topDockWindow.ExitRequested += (_, _) => Shutdown(0);
 
@@ -99,20 +101,29 @@ public partial class App : Application
         _trayIconService.EditLastCaptureRequested += (_, _) => _ = HandleEditLastCaptureAsync();
         _trayIconService.HistoryRequested += (_, _) => _ = HandleHistoryRequestedAsync();
         _trayIconService.OpenFolderRequested += (_, _) => _ = HandleOpenCapturesFolderAsync();
+        _trayIconService.ConfigureStorageRequested += (_, _) => _ = HandleConfigureStorageFolderAsync();
         _trayIconService.ConfigureShortcutRequested += (_, _) => HandleConfigureShortcut();
         _trayIconService.TopDockVisibilityChanged += (_, visible) => SetTopDockVisibility(visible);
         _trayIconService.ExitRequested += (_, _) => Shutdown(0);
 
         _historyDockWindow.CaptureRequested += (_, _) => _ = HandleCaptureRequestedAsync();
         _historyDockWindow.EditCaptureRequested += (_, item) => OpenEditorForCapture(item);
+        _historyDockWindow.ConfigureStorageRequested += (_, _) => _ = HandleConfigureStorageFolderAsync();
 
         _topDockWindow.Show();
         _ipcServer = new ClipPressIpcServer(HandleIpcRequestAsync);
         _ipcServer.Start();
 
-        _trayIconService.ShowNotification(
-            "ClipPress activo",
-            $"Presiona {_hotkeyService.CaptureShortcutLabel} o acerca el cursor arriba para capturar.");
+        if (!string.IsNullOrWhiteSpace(storageWarning))
+        {
+            _trayIconService.ShowNotification("Carpeta de destino no disponible", storageWarning);
+        }
+        else
+        {
+            _trayIconService.ShowNotification(
+                "ClipPress activo",
+                $"Presiona {_hotkeyService.CaptureShortcutLabel} o acerca el cursor arriba para capturar.");
+        }
 
         if (e.Args.Any(a => string.Equals(a, "--show-history", StringComparison.OrdinalIgnoreCase)))
         {
@@ -171,6 +182,83 @@ public partial class App : Application
         {
             _hotkeyService.SuspendForKeyRecording(false);
             _isConfiguringShortcut = false;
+        }
+    }
+
+    private static FileCaptureRepository CreateCaptureRepositorySafe(string? configuredDirectory, out string? warning)
+    {
+        warning = null;
+        if (!string.IsNullOrWhiteSpace(configuredDirectory))
+        {
+            try
+            {
+                return new FileCaptureRepository(configuredDirectory);
+            }
+            catch (Exception ex)
+            {
+                warning = $"No se pudo acceder a '{configuredDirectory}' ({ex.Message}). Se usará la carpeta predeterminada temporalmente.";
+            }
+        }
+
+        return new FileCaptureRepository();
+    }
+
+    private async Task HandleConfigureStorageFolderAsync()
+    {
+        if (_isConfiguringStorage || _captureRepository is null || _settingsRepository is null)
+        {
+            return;
+        }
+
+        _isConfiguringStorage = true;
+        bool historyWasVisible = _historyDockWindow?.IsVisible == true;
+        string? feedbackMessage = null;
+
+        try
+        {
+            if (historyWasVisible)
+            {
+                _historyDockWindow?.Hide();
+            }
+
+            var dialog = new StorageSettingsWindow(
+                _captureRepository.RootDirectory,
+                FileCaptureRepository.GetDefaultRootDirectory());
+
+            if (dialog.ShowDialog() == true)
+            {
+                string? targetSetting = dialog.UseDefaultDirectory ? null : dialog.SelectedDirectory;
+                _captureRepository.SetRootDirectory(targetSetting);
+                _appSettings.CapturesDirectory = targetSetting;
+                _settingsRepository.Save(_appSettings);
+
+                feedbackMessage = $"✓ Nuevo destino: {_captureRepository.RootDirectory}";
+                _trayIconService?.ShowNotification(
+                    "Carpeta de guardado actualizada",
+                    $"Las nuevas capturas se guardarán en:\n{_captureRepository.RootDirectory}");
+            }
+        }
+        catch (Exception ex)
+        {
+            _trayIconService?.ShowNotification(
+                "No se pudo cambiar la carpeta",
+                ex.Message);
+        }
+        finally
+        {
+            _isConfiguringStorage = false;
+        }
+
+        if (_historyDockWindow is not null)
+        {
+            if (historyWasVisible)
+            {
+                await _historyDockWindow.ShowAndRefreshAsync(feedbackMessage: feedbackMessage);
+            }
+            else if (!string.IsNullOrWhiteSpace(feedbackMessage))
+            {
+                await _historyDockWindow.RefreshCapturesAsync();
+            }
         }
     }
 

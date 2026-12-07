@@ -37,16 +37,22 @@ public sealed class FileCaptureRepository : ICaptureRepository
 
     private readonly Func<DateTime> _utcNowProvider;
 
-    public string RootDirectory { get; }
+    public string RootDirectory { get; private set; } = string.Empty;
 
     public FileCaptureRepository(string? rootDirectory = null, Func<DateTime>? utcNowProvider = null)
     {
-        RootDirectory = string.IsNullOrWhiteSpace(rootDirectory)
-            ? GetDefaultRootDirectory()
-            : Path.GetFullPath(rootDirectory);
-
         _utcNowProvider = utcNowProvider ?? (() => DateTime.UtcNow);
-        Directory.CreateDirectory(RootDirectory);
+        SetRootDirectory(rootDirectory);
+    }
+
+    public void SetRootDirectory(string? rootDirectory)
+    {
+        string resolved = string.IsNullOrWhiteSpace(rootDirectory)
+            ? GetDefaultRootDirectory()
+            : Path.GetFullPath(rootDirectory.Trim());
+
+        Directory.CreateDirectory(resolved);
+        RootDirectory = resolved;
     }
 
     public static string GetDefaultRootDirectory()

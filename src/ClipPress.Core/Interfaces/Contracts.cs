@@ -9,6 +9,8 @@ public interface ICaptureRepository
 {
     string RootDirectory { get; }
 
+    void SetRootDirectory(string? rootDirectory);
+
     Task<CaptureItem> CreateCaptureAsync(
         byte[] originalPngBytes,
         int width,

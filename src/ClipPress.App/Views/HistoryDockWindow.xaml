@@ -234,9 +234,18 @@
                                 Style="{StaticResource SecondaryDockButtonStyle}"
                                 Content="Carpeta"
                                 FontSize="11.5"
-                                Padding="11,5"
+                                Padding="10,5"
+                                Margin="0,0,6,0"
                                 Click="OnOpenFolderClick"
                                 ToolTip="Abrir carpeta del día en el Explorador"/>
+
+                        <Button x:Name="ChangeFolderButton"
+                                Style="{StaticResource SecondaryDockButtonStyle}"
+                                Content="Destino..."
+                                FontSize="11.5"
+                                Padding="10,5"
+                                Click="OnChangeFolderClick"
+                                ToolTip="Cambiar la carpeta donde se guardarán las imágenes"/>
                     </StackPanel>
 
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">

@@ -129,6 +129,12 @@ public sealed class AppSettings
     public HotkeyBinding CaptureHotkey { get; set; } = HotkeyBinding.DefaultCapture;
     public HotkeyBinding HistoryHotkey { get; set; } = HotkeyBinding.DefaultHistory;
 
+    /// <summary>
+    /// Optional custom root folder where ClipPress saves daily capture folders (yyyy-MM-dd).
+    /// Null or empty uses the default (%LocalAppData%\ClipPress\Captures).
+    /// </summary>
+    public string? CapturesDirectory { get; set; }
+
     public AppSettings Normalize()
     {
         if (CaptureHotkey is null || !CaptureHotkey.IsValid())
@@ -140,6 +146,10 @@ public sealed class AppSettings
         {
             HistoryHotkey = HotkeyBinding.DefaultHistory;
         }
+
+        CapturesDirectory = string.IsNullOrWhiteSpace(CapturesDirectory)
+            ? null
+            : CapturesDirectory.Trim();
 
         return this;
     }
