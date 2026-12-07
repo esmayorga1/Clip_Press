@@ -158,6 +158,10 @@ public partial class EditorWindow : Window
                 ? $"ClipPress — Editor ({_capture.ExportFileName})"
                 : $"ClipPress — {_capture.SourceWindowTitle}";
 
+            HeaderCaptureTitleText.Text = string.IsNullOrWhiteSpace(_capture.SourceWindowTitle)
+                ? _capture.ExportFileName
+                : _capture.SourceWindowTitle;
+
             _hasUnsavedChanges = false;
             _undoRedo.Clear();
 
@@ -228,11 +232,12 @@ public partial class EditorWindow : Window
         {
             var outer = new Border
             {
-                Width = 22,
-                Height = 22,
-                CornerRadius = new CornerRadius(11),
-                Margin = new Thickness(0, 0, 5, 0),
-                Padding = new Thickness(2),
+                Width = 32,
+                Height = 32,
+                CornerRadius = new CornerRadius(16),
+                Margin = new Thickness(0, 0, 0, 8),
+                Padding = new Thickness(2.5),
+                HorizontalAlignment = HorizontalAlignment.Center,
                 Cursor = Cursors.Hand,
                 ToolTip = name,
                 Tag = hex,
@@ -240,9 +245,9 @@ public partial class EditorWindow : Window
                 BorderBrush = Brushes.Transparent,
                 Child = new Border
                 {
-                    CornerRadius = new CornerRadius(9),
+                    CornerRadius = new CornerRadius(13),
                     Background = ToWpfBrush(hex),
-                    BorderBrush = new SolidColorBrush(Color.FromArgb(90, 255, 255, 255)),
+                    BorderBrush = new SolidColorBrush(Color.FromArgb(95, 255, 255, 255)),
                     BorderThickness = new Thickness(1)
                 }
             };
@@ -278,21 +283,21 @@ public partial class EditorWindow : Window
             content.Children.Add(new TextBlock
             {
                 Text = label,
-                Foreground = new SolidColorBrush(Color.FromRgb(225, 230, 240)),
-                FontFamily = new FontFamily("Segoe UI"),
-                FontSize = 11,
+                Foreground = new SolidColorBrush(Color.FromRgb(228, 233, 242)),
+                FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI"),
+                FontSize = 11.5,
                 VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(5, 0, 0, 0)
+                Margin = new Thickness(6, 0, 0, 0)
             });
 
             var pill = new Border
             {
-                Padding = new Thickness(7, 3.5, 8, 3.5),
-                Margin = new Thickness(0, 0, 4, 0),
-                CornerRadius = new CornerRadius(6),
-                Background = new SolidColorBrush(Color.FromArgb(24, 255, 255, 255)),
+                Padding = new Thickness(8, 6, 8, 6),
+                Margin = new Thickness(2.5),
+                CornerRadius = new CornerRadius(8),
+                Background = new SolidColorBrush(Color.FromArgb(20, 255, 255, 255)),
                 BorderThickness = new Thickness(1.2),
-                BorderBrush = new SolidColorBrush(Color.FromArgb(35, 255, 255, 255)),
+                BorderBrush = new SolidColorBrush(Color.FromArgb(30, 255, 255, 255)),
                 Cursor = Cursors.Hand,
                 ToolTip = tooltip,
                 Tag = key,
@@ -478,6 +483,9 @@ public partial class EditorWindow : Window
             bool active = string.Equals(pair.Key, _activeColorHex, StringComparison.OrdinalIgnoreCase);
             pair.Value.BorderBrush = active ? Brushes.White : Brushes.Transparent;
         }
+
+        var match = PaletteColors.FirstOrDefault(c => string.Equals(c.Hex, _activeColorHex, StringComparison.OrdinalIgnoreCase));
+        ActiveColorNameText.Text = string.IsNullOrWhiteSpace(match.Name) ? _activeColorHex : match.Name;
     }
 
     private SizeMetricKind GetActiveSizeMetricKind()
@@ -529,12 +537,46 @@ public partial class EditorWindow : Window
 
     private void SyncPropertyControlsFromContext()
     {
+        var selected = GetSelectedItem();
+        bool inCropMode = _activeTool == EditorTool.Crop;
+
+        InspectorContextBadgeText.Text = inCropMode
+            ? "Recorte"
+            : selected switch
+            {
+                ArrowAnnotation => "Flecha",
+                RectangleAnnotation => "Cuadro",
+                TextAnnotation => "Texto",
+                StepNumberAnnotation => "Paso",
+                _ => _activeTool switch
+                {
+                    EditorTool.Arrow => "Flecha",
+                    EditorTool.Rectangle => "Cuadro",
+                    EditorTool.Text => "Texto",
+                    EditorTool.StepNumber => "Pasos 1..N",
+                    _ => "Selección"
+                }
+            };
+
+        ColorSectionCard.Visibility = inCropMode ? Visibility.Collapsed : Visibility.Visible;
+        SizeSectionCard.Visibility = inCropMode ? Visibility.Collapsed : Visibility.Visible;
+
+        bool showBoxFill = !inCropMode && (_activeTool == EditorTool.Rectangle || selected is RectangleAnnotation);
+        BoxFillPanel.Visibility = showBoxFill ? Visibility.Visible : Visibility.Collapsed;
+
         var kind = GetActiveSizeMetricKind();
         SizeMetricLabel.Text = kind switch
         {
-            SizeMetricKind.FontSize => "Letra:",
-            SizeMetricKind.StepRadius => "Radio:",
-            _ => "Grosor:"
+            SizeMetricKind.FontSize => "TAMAÑO DE LETRA",
+            SizeMetricKind.StepRadius => "RADIO DE PASO",
+            _ => "GROSOR DE LÍNEA"
+        };
+
+        SizeRangeHintText.Text = kind switch
+        {
+            SizeMetricKind.FontSize => "8–96 px",
+            SizeMetricKind.StepRadius => "10–48 px",
+            _ => "1–24 px"
         };
 
         var (_, _, _, current) = GetSizeBoundsForMetric(kind);
@@ -548,11 +590,70 @@ public partial class EditorWindow : Window
             _updatingSizeTextBox = false;
         }
 
-        var selected = GetSelectedItem();
+        RebuildSizePresetChips(kind, current);
+
+        if (selected is not null)
+        {
+            string itemColor = selected is StepNumberAnnotation s ? s.FillColorHex : selected.StrokeColorHex;
+            if (!string.IsNullOrWhiteSpace(itemColor))
+            {
+                _activeColorHex = itemColor;
+                HighlightActiveColorSwatch();
+            }
+        }
+
         if (selected is RectangleAnnotation rect)
         {
             _activeFillMode = DetectFillModeFromHex(rect.FillColorHex, rect.StrokeColorHex);
             HighlightActiveFillSwatch();
+        }
+    }
+
+    private void RebuildSizePresetChips(SizeMetricKind kind, double currentValue)
+    {
+        double[] presets = kind switch
+        {
+            SizeMetricKind.FontSize => new[] { 14.0, 20.0, 28.0, 42.0 },
+            SizeMetricKind.StepRadius => new[] { 14.0, 18.0, 24.0, 32.0 },
+            _ => new[] { 2.0, 4.0, 8.0, 12.0 }
+        };
+
+        SizePresetsPanel.Children.Clear();
+        foreach (double preset in presets)
+        {
+            bool isActive = Math.Abs(currentValue - preset) < 0.25;
+            var chip = new Border
+            {
+                Margin = new Thickness(2.5, 0, 2.5, 0),
+                Padding = new Thickness(0, 4.5, 0, 4.5),
+                CornerRadius = new CornerRadius(7),
+                Cursor = Cursors.Hand,
+                Background = isActive
+                    ? new SolidColorBrush(Color.FromArgb(62, 229, 57, 53))
+                    : new SolidColorBrush(Color.FromArgb(18, 255, 255, 255)),
+                BorderBrush = isActive
+                    ? new SolidColorBrush(Color.FromRgb(229, 57, 53))
+                    : new SolidColorBrush(Color.FromArgb(26, 255, 255, 255)),
+                BorderThickness = new Thickness(1),
+                Child = new TextBlock
+                {
+                    Text = $"{preset:0}",
+                    Foreground = isActive ? Brushes.White : new SolidColorBrush(Color.FromRgb(185, 194, 210)),
+                    FontFamily = new FontFamily("Consolas"),
+                    FontSize = 11.5,
+                    FontWeight = isActive ? FontWeights.Bold : FontWeights.Normal,
+                    HorizontalAlignment = HorizontalAlignment.Center
+                }
+            };
+
+            double captured = preset;
+            chip.MouseLeftButtonDown += (_, e) =>
+            {
+                ApplyCustomSizeValue(captured);
+                e.Handled = true;
+            };
+
+            SizePresetsPanel.Children.Add(chip);
         }
     }
 
@@ -1757,10 +1858,11 @@ public partial class EditorWindow : Window
             }
 
             CaptureSaved?.Invoke(this, _capture);
+            StatusSaveDot.Fill = new SolidColorBrush(Color.FromRgb(102, 187, 106));
             StatusSaveStateText.Text = copyAfterSave
-                ? "Guardado y copiado al portapapeles"
-                : "Guardado (re-editable posteriormente)";
-            StatusSaveStateText.Foreground = new SolidColorBrush(Color.FromRgb(102, 187, 106));
+                ? "Guardado y copiado"
+                : "Guardado";
+            StatusSaveStateText.Foreground = new SolidColorBrush(Color.FromRgb(129, 199, 132));
             return true;
         }
         catch (Exception ex)
@@ -2196,13 +2298,15 @@ public partial class EditorWindow : Window
 
         if (_hasUnsavedChanges)
         {
-            StatusSaveStateText.Text = "Cambios sin guardar •";
-            StatusSaveStateText.Foreground = new SolidColorBrush(Color.FromRgb(255, 193, 7));
+            StatusSaveDot.Fill = new SolidColorBrush(Color.FromRgb(255, 193, 7));
+            StatusSaveStateText.Text = "Sin guardar";
+            StatusSaveStateText.Foreground = new SolidColorBrush(Color.FromRgb(255, 213, 79));
         }
-        else if (string.IsNullOrWhiteSpace(StatusSaveStateText.Text) || StatusSaveStateText.Text.Contains("sin guardar"))
+        else if (string.IsNullOrWhiteSpace(StatusSaveStateText.Text) || StatusSaveStateText.Text.Contains("Sin guardar"))
         {
-            StatusSaveStateText.Text = "Guardado (re-editable posteriormente)";
-            StatusSaveStateText.Foreground = new SolidColorBrush(Color.FromRgb(102, 187, 106));
+            StatusSaveDot.Fill = new SolidColorBrush(Color.FromRgb(102, 187, 106));
+            StatusSaveStateText.Text = "Guardado";
+            StatusSaveStateText.Foreground = new SolidColorBrush(Color.FromRgb(129, 199, 132));
         }
     }
 

@@ -15,12 +15,12 @@
         PreviewKeyDown="OnWindowPreviewKeyDown">
 
     <Border Margin="8"
-            Background="{StaticResource SurfaceBrush}"
-            BorderBrush="{StaticResource SurfaceBorderBrush}"
+            Background="{StaticResource GlassDockBackgroundBrush}"
+            BorderBrush="{StaticResource GlassRimBorderBrush}"
             BorderThickness="1"
-            CornerRadius="12">
+            CornerRadius="14">
         <Border.Effect>
-            <DropShadowEffect BlurRadius="18" ShadowDepth="3" Opacity="0.52" Color="#000000"/>
+            <DropShadowEffect BlurRadius="22" ShadowDepth="4" Opacity="0.58" Color="#000000"/>
         </Border.Effect>
 
         <Grid>
