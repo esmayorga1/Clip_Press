@@ -1,6 +1,6 @@
-# ClipPress v1.2.0
+# ClipPress v1.3.0
 
-Aplicación nativa de escritorio para Windows (C# / .NET 6 WPF) enfocada **exclusivamente en la captura de pantallas**, edición vectorial no destructiva, clasificación automática por día, portapapeles inteligente dual y **control universal por agentes de IA (MCP + CLI JSON + Skill)**.
+Aplicación nativa de escritorio para Windows (C# / .NET 6 WPF) enfocada **exclusivamente en la captura de pantallas**, edición vectorial no destructiva, atajo de captura personalizable (`Impr Pant` por defecto), clasificación automática por día, portapapeles inteligente dual y **control universal por agentes de IA (MCP + CLI JSON + Skill)**.
 
 ## Características v1.0.0
 
