@@ -70,7 +70,15 @@ public sealed class ClipPressAutomationFacade
         SmartClipboardService? clipboardService = null,
         ClipPressIpcClient? ipcClient = null)
     {
-        _repository = repository ?? new FileCaptureRepository();
+        if (repository is not null)
+        {
+            _repository = repository;
+        }
+        else
+        {
+            var settings = new FileSettingsRepository().Load();
+            _repository = new FileCaptureRepository(settings.CapturesDirectory);
+        }
         _renderer = renderer ?? new GdiAnnotationRenderer();
         _screenCapturer = screenCapturer ?? new ScreenCaptureService();
         _windowDetector = windowDetector ?? new Win32WindowDetector();

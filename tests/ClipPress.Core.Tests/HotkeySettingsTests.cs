@@ -66,6 +66,55 @@ public sealed class HotkeySettingsTests : IDisposable
         Assert.Equal("Alt + F8", reloaded.CaptureHotkey.ToDisplayLabel());
     }
 
+    [Fact]
+    public void FileSettingsRepository_PersistsAndClearsCustomCapturesDirectory()
+    {
+        string path = Path.Combine(_tempDir, "settings_storage.json");
+        string customFolder = Path.Combine(_tempDir, "MisCapturas");
+        var repo = new FileSettingsRepository(path);
+
+        var settings = repo.Load();
+        Assert.Null(settings.CapturesDirectory);
+
+        settings.CapturesDirectory = $"  {customFolder}  ";
+        repo.Save(settings);
+
+        var reloaded = repo.Load();
+        Assert.Equal(customFolder, reloaded.CapturesDirectory);
+
+        reloaded.CapturesDirectory = "   ";
+        repo.Save(reloaded);
+
+        var cleared = repo.Load();
+        Assert.Null(cleared.CapturesDirectory);
+    }
+
+    [Fact]
+    public async Task FileCaptureRepository_SetRootDirectory_SwitchesSaveDestinationCleanly()
+    {
+        string folderA = Path.Combine(_tempDir, "FolderA");
+        string folderB = Path.Combine(_tempDir, "FolderB");
+        var fixedUtc = new DateTime(2026, 12, 6, 15, 0, 0, DateTimeKind.Utc);
+
+        var repo = new FileCaptureRepository(folderA, () => fixedUtc);
+        byte[] dummyPng = { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A };
+
+        var first = await repo.CreateCaptureAsync(dummyPng, 100, 80, "Primera");
+        Assert.StartsWith(Path.GetFullPath(folderA), first.RenderedImagePath, StringComparison.OrdinalIgnoreCase);
+
+        repo.SetRootDirectory(folderB);
+        Assert.Equal(Path.GetFullPath(folderB), repo.RootDirectory);
+
+        var second = await repo.CreateCaptureAsync(dummyPng, 120, 90, "Segunda");
+        Assert.StartsWith(Path.GetFullPath(folderB), second.RenderedImagePath, StringComparison.OrdinalIgnoreCase);
+        Assert.True(File.Exists(first.RenderedImagePath));
+        Assert.True(File.Exists(second.RenderedImagePath));
+
+        var listInB = await repo.ListCapturesAsync();
+        Assert.Single(listInB);
+        Assert.Equal(second.Id, listInB[0].Id);
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_tempDir))

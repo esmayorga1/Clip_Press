@@ -71,6 +71,7 @@ public partial class HistoryDockWindow : Window
 
     public event EventHandler? CaptureRequested;
     public event EventHandler<CaptureItem>? EditCaptureRequested;
+    public event EventHandler? ConfigureStorageRequested;
 
     public HistoryDockWindow(ICaptureRepository repository, SmartClipboardService clipboardService)
     {
@@ -841,6 +842,9 @@ public partial class HistoryDockWindow : Window
         var firstSelected = GetSelectedItems().FirstOrDefault();
         OpenCaptureInExplorer(firstSelected);
     }
+
+    private void OnChangeFolderClick(object sender, RoutedEventArgs e) =>
+        ConfigureStorageRequested?.Invoke(this, EventArgs.Empty);
 
     private async void OnDeleteSelectedClick(object sender, RoutedEventArgs e) => await DeleteSelectedAsync();
 

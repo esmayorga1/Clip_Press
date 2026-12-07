@@ -1,0 +1,169 @@
+<Window x:Class="ClipPress.App.Views.StorageSettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="ClipPress — Carpeta de guardado"
+        Width="520"
+        Height="378"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterScreen"
+        Background="{StaticResource WindowBackgroundBrush}"
+        Foreground="{StaticResource TextPrimaryBrush}"
+        SnapsToDevicePixels="True"
+        UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Display"
+        TextOptions.TextRenderingMode="ClearType"
+        PreviewKeyDown="OnWindowPreviewKeyDown">
+
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <StackPanel Grid.Row="0" Margin="0,0,0,14">
+            <DockPanel LastChildFill="False">
+                <TextBlock DockPanel.Dock="Left"
+                           Text="Carpeta de destino de capturas"
+                           FontFamily="Segoe UI Variable Display, Segoe UI"
+                           FontSize="16"
+                           FontWeight="SemiBold"
+                           Foreground="{StaticResource TextPrimaryBrush}"/>
+
+                <Border x:Name="ModeBadgeBorder"
+                        DockPanel.Dock="Right"
+                        Background="#2466BB6A"
+                        BorderBrush="#5566BB6A"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="8,2"
+                        VerticalAlignment="Center">
+                    <TextBlock x:Name="ModeBadgeText"
+                               Text="Predeterminada"
+                               Foreground="#FF81C784"
+                               FontFamily="Segoe UI Variable Text, Segoe UI"
+                               FontSize="10.5"
+                               FontWeight="SemiBold"/>
+                </Border>
+            </DockPanel>
+
+            <TextBlock Text="Elige la carpeta donde ClipPress guardará todas tus nuevas imágenes organizadas automáticamente por día (yyyy-MM-dd)."
+                       Foreground="{StaticResource TextMutedBrush}"
+                       FontFamily="Segoe UI Variable Text, Segoe UI"
+                       FontSize="12"
+                       TextWrapping="Wrap"
+                       Margin="0,5,0,0"/>
+        </StackPanel>
+
+        <!-- Main Card -->
+        <Border Grid.Row="1" Style="{StaticResource InspectorCardStyle}" Margin="0,0,0,14">
+            <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="UBICACIÓN DE GUARDADO"
+                           Style="{StaticResource InspectorSectionTitleStyle}"
+                           Margin="0,0,0,8"/>
+
+                <!-- Editable/Selectable Path Input + Browse Button -->
+                <Grid Margin="0,0,0,10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <Border Grid.Column="0"
+                            Background="#FF0E121B"
+                            BorderBrush="#2EFFFFFF"
+                            BorderThickness="1"
+                            CornerRadius="9"
+                            Padding="10,6"
+                            Margin="0,0,8,0">
+                        <TextBox x:Name="PathTextBox"
+                                 Background="Transparent"
+                                 BorderThickness="0"
+                                 Foreground="{StaticResource TextPrimaryBrush}"
+                                 CaretBrush="White"
+                                 FontFamily="Cascadia Mono, Consolas"
+                                 FontSize="11.5"
+                                 VerticalContentAlignment="Center"
+                                 TextChanged="OnPathTextChanged"/>
+                    </Border>
+
+                    <Button Grid.Column="1"
+                            Style="{StaticResource SecondaryDockButtonStyle}"
+                            Content="Examinar..."
+                            FontSize="12"
+                            Padding="14,7.5"
+                            Click="OnBrowseClick"
+                            ToolTip="Elegir carpeta en Windows"/>
+                </Grid>
+
+                <!-- Quick Helpers -->
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                    <Button Style="{StaticResource SecondaryDockButtonStyle}"
+                            Content="Abrir carpeta"
+                            FontSize="11.5"
+                            Padding="11,5"
+                            Margin="0,0,8,0"
+                            Click="OnOpenFolderClick"
+                            ToolTip="Abrir esta carpeta en el Explorador de archivos"/>
+
+                    <Button x:Name="RestoreDefaultButton"
+                            Style="{StaticResource SecondaryDockButtonStyle}"
+                            Content="Restaurar predeterminada"
+                            FontSize="11.5"
+                            Padding="11,5"
+                            Click="OnRestoreDefaultClick"
+                            ToolTip="Volver a %LocalAppData%\ClipPress\Captures"/>
+                </StackPanel>
+
+                <!-- Info Note -->
+                <Border Background="#12FFFFFF"
+                        BorderBrush="#1AFFFFFF"
+                        BorderThickness="1"
+                        CornerRadius="9"
+                        Padding="11,9">
+                    <StackPanel>
+                        <TextBlock x:Name="ValidationMessageText"
+                                   Text="Las capturas nuevas se guardarán en subcarpetas diarias (por ejemplo: 2026-12-06\ClipPress_*.png)."
+                                   Foreground="#FFB8C4D8"
+                                   FontFamily="Segoe UI Variable Text, Segoe UI"
+                                   FontSize="11.2"
+                                   TextWrapping="Wrap"/>
+                        <TextBlock Text="Las capturas que ya tomaste antes permanecerán intactas en su carpeta anterior."
+                                   Foreground="{StaticResource TextMutedBrush}"
+                                   FontFamily="Segoe UI Variable Text, Segoe UI"
+                                   FontSize="10.8"
+                                   TextWrapping="Wrap"
+                                   Margin="0,4,0,0"/>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </Border>
+
+        <!-- Footer -->
+        <DockPanel Grid.Row="2" LastChildFill="False">
+            <TextBlock x:Name="ExampleDayPathText"
+                       DockPanel.Dock="Left"
+                       Text=""
+                       Foreground="#FF7D889E"
+                       FontFamily="Cascadia Mono, Consolas"
+                       FontSize="10"
+                       VerticalAlignment="Center"
+                       MaxWidth="255"
+                       TextTrimming="CharacterEllipsis"/>
+
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <Button Style="{StaticResource SecondaryDockButtonStyle}"
+                        Content="Cerrar"
+                        Padding="14,7"
+                        Margin="0,0,8,0"
+                        Click="OnCancelClick"/>
+                <Button x:Name="SaveFolderButton"
+                        Style="{StaticResource PrimaryDockButtonStyle}"
+                        Content="Guardar destino"
+                        Padding="15,7"
+                        Click="OnSaveClick"/>
+            </StackPanel>
+        </DockPanel>
+    </Grid>
+</Window>
