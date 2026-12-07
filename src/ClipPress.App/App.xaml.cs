@@ -29,6 +29,8 @@ public partial class App : Application
 
     private Mutex? _instanceMutex;
     private ICaptureRepository? _captureRepository;
+    private FileSettingsRepository? _settingsRepository;
+    private AppSettings _appSettings = new();
     private IAnnotationRenderer? _annotationRenderer;
     private SmartClipboardService? _clipboardService;
     private ScreenCaptureService? _screenCaptureService;
@@ -39,6 +41,7 @@ public partial class App : Application
     private HistoryDockWindow? _historyDockWindow;
     private ClipPressIpcServer? _ipcServer;
     private bool _isCapturing;
+    private bool _isConfiguringShortcut;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -69,26 +72,25 @@ public partial class App : Application
         }
 
         _captureRepository = new FileCaptureRepository();
+        _settingsRepository = new FileSettingsRepository();
+        _appSettings = _settingsRepository.Load();
         _annotationRenderer = new GdiAnnotationRenderer();
         _clipboardService = new SmartClipboardService();
         _screenCaptureService = new ScreenCaptureService();
         _windowDetector = new Win32WindowDetector();
-        _hotkeyService = new GlobalHotkeyService();
+        _hotkeyService = new GlobalHotkeyService(_appSettings);
         _trayIconService = new TrayIconService();
         _topDockWindow = new TopDockWindow();
         _historyDockWindow = new HistoryDockWindow(_captureRepository, _clipboardService);
 
-        string captureShortcut = _hotkeyService.CaptureShortcutLabel;
-        string historyShortcut = _hotkeyService.HistoryShortcutLabel;
-
-        _topDockWindow.SetShortcutTooltips(captureShortcut, historyShortcut);
-        _trayIconService.UpdateShortcutLabels(captureShortcut, historyShortcut);
+        RefreshShortcutLabelsInUi();
 
         _hotkeyService.CaptureRequested += (_, _) => _ = HandleCaptureRequestedAsync();
         _hotkeyService.HistoryRequested += (_, _) => _ = HandleHistoryRequestedAsync();
 
         _topDockWindow.CaptureClicked += (_, _) => _ = HandleCaptureRequestedAsync();
         _topDockWindow.HistoryClicked += (_, _) => _ = HandleHistoryRequestedAsync();
+        _topDockWindow.ConfigureShortcutRequested += (_, _) => HandleConfigureShortcut();
         _topDockWindow.HideDockRequested += (_, _) => SetTopDockVisibility(false);
         _topDockWindow.ExitRequested += (_, _) => Shutdown(0);
 
@@ -96,6 +98,7 @@ public partial class App : Application
         _trayIconService.EditLastCaptureRequested += (_, _) => _ = HandleEditLastCaptureAsync();
         _trayIconService.HistoryRequested += (_, _) => _ = HandleHistoryRequestedAsync();
         _trayIconService.OpenFolderRequested += (_, _) => _ = HandleOpenCapturesFolderAsync();
+        _trayIconService.ConfigureShortcutRequested += (_, _) => HandleConfigureShortcut();
         _trayIconService.TopDockVisibilityChanged += (_, visible) => SetTopDockVisibility(visible);
         _trayIconService.ExitRequested += (_, _) => Shutdown(0);
 
@@ -108,7 +111,7 @@ public partial class App : Application
 
         _trayIconService.ShowNotification(
             "ClipPress activo",
-            $"Acerca el cursor al borde superior o presiona {captureShortcut} para capturar.");
+            $"Presiona {_hotkeyService.CaptureShortcutLabel} o acerca el cursor arriba para capturar.");
 
         if (e.Args.Any(a => string.Equals(a, "--show-history", StringComparison.OrdinalIgnoreCase)))
         {
@@ -120,6 +123,53 @@ public partial class App : Application
     {
         _topDockWindow?.SetDockEnabled(visible);
         _trayIconService?.SetTopDockChecked(visible);
+    }
+
+    private void RefreshShortcutLabelsInUi()
+    {
+        if (_hotkeyService is null)
+        {
+            return;
+        }
+
+        string captureShortcut = _hotkeyService.CaptureShortcutLabel;
+        string historyShortcut = _hotkeyService.HistoryShortcutLabel;
+        _topDockWindow?.SetShortcutTooltips(captureShortcut, historyShortcut);
+        _trayIconService?.UpdateShortcutLabels(captureShortcut, historyShortcut);
+    }
+
+    private void HandleConfigureShortcut()
+    {
+        if (_isConfiguringShortcut || _hotkeyService is null || _settingsRepository is null)
+        {
+            return;
+        }
+
+        _isConfiguringShortcut = true;
+        try
+        {
+            _hotkeyService.SuspendForKeyRecording(true);
+            var dialog = new ShortcutSettingsWindow(
+                _hotkeyService.ActiveCaptureHotkey,
+                _hotkeyService.CaptureRegistrationStatus);
+
+            if (dialog.ShowDialog() == true)
+            {
+                _appSettings.CaptureHotkey = dialog.SelectedBinding;
+                _settingsRepository.Save(_appSettings);
+                _hotkeyService.ApplySettings(_appSettings);
+                RefreshShortcutLabelsInUi();
+
+                _trayIconService?.ShowNotification(
+                    "Atajo de captura actualizado",
+                    $"Nuevo comando activo: {_hotkeyService.CaptureShortcutLabel} ({_hotkeyService.CaptureRegistrationStatus})");
+            }
+        }
+        finally
+        {
+            _hotkeyService.SuspendForKeyRecording(false);
+            _isConfiguringShortcut = false;
+        }
     }
 
     private async Task HandleCaptureRequestedAsync()

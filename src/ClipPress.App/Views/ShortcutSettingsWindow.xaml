@@ -1,0 +1,144 @@
+<Window x:Class="ClipPress.App.Views.ShortcutSettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="ClipPress — Configurar atajo de captura"
+        Width="456"
+        Height="374"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterScreen"
+        Background="{StaticResource WindowBackgroundBrush}"
+        Foreground="{StaticResource TextPrimaryBrush}"
+        SnapsToDevicePixels="True"
+        UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Display"
+        TextOptions.TextRenderingMode="ClearType"
+        PreviewKeyDown="OnWindowPreviewKeyDown">
+
+    <Grid Margin="18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <StackPanel Grid.Row="0" Margin="0,0,0,14">
+            <DockPanel LastChildFill="False">
+                <TextBlock DockPanel.Dock="Left"
+                           Text="Atajo de captura de pantalla"
+                           FontFamily="Segoe UI Variable Text, Segoe UI"
+                           FontSize="16"
+                           FontWeight="SemiBold"
+                           Foreground="{StaticResource TextPrimaryBrush}"/>
+                <Border DockPanel.Dock="Right"
+                        Background="#2466BB6A"
+                        BorderBrush="#5566BB6A"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="8,2"
+                        VerticalAlignment="Center">
+                    <TextBlock x:Name="StatusBadgeText"
+                               Text="Activo"
+                               Foreground="#FF81C784"
+                               FontSize="10.5"
+                               FontWeight="SemiBold"/>
+                </Border>
+            </DockPanel>
+            <TextBlock Text="Presiona la tecla o combinación que deseas usar para tomar capturas (por defecto: Impr Pant)."
+                       Foreground="{StaticResource TextMutedBrush}"
+                       FontFamily="Segoe UI Variable Text, Segoe UI"
+                       FontSize="12"
+                       TextWrapping="Wrap"
+                       Margin="0,5,0,0"/>
+        </StackPanel>
+
+        <!-- Main Card -->
+        <Border Grid.Row="1" Style="{StaticResource InspectorCardStyle}" Margin="0,0,0,14">
+            <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="TECLA O COMBINACIÓN CONFIGURADA"
+                           Style="{StaticResource InspectorSectionTitleStyle}"
+                           HorizontalAlignment="Center"
+                           Margin="0,0,0,10"/>
+
+                <!-- Interactive Recorder Surface -->
+                <Border x:Name="RecorderSurface"
+                        Background="#FF10141D"
+                        BorderBrush="{StaticResource AccentBrush}"
+                        BorderThickness="1.5"
+                        CornerRadius="12"
+                        Padding="16,18"
+                        Cursor="Hand"
+                        Focusable="True"
+                        MouseLeftButtonDown="OnRecorderSurfaceClick">
+                    <StackPanel HorizontalAlignment="Center">
+                        <TextBlock x:Name="RecordedShortcutText"
+                                   Text="Impr Pant"
+                                   Foreground="White"
+                                   FontFamily="Consolas"
+                                   FontSize="22"
+                                   FontWeight="Bold"
+                                   HorizontalAlignment="Center"/>
+                        <TextBlock x:Name="RecorderHintText"
+                                   Text="Pulsa cualquier tecla o combinación ahora..."
+                                   Foreground="{StaticResource TextMutedBrush}"
+                                   FontFamily="Segoe UI Variable Text, Segoe UI"
+                                   FontSize="11.5"
+                                   HorizontalAlignment="Center"
+                                   Margin="0,6,0,0"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- Quick Presets -->
+                <TextBlock Text="ATAJOS RÁPIDOS"
+                           Style="{StaticResource InspectorSectionTitleStyle}"
+                           Margin="0,14,0,7"/>
+                <UniformGrid Columns="3">
+                    <Button Style="{StaticResource SecondaryDockButtonStyle}"
+                            Content="Impr Pant"
+                            FontSize="11.5"
+                            Padding="8,5.5"
+                            Margin="0,0,5,0"
+                            Click="OnPresetPrintScreenClick"
+                            ToolTip="Usar tecla PrintScreen (por defecto)"/>
+                    <Button Style="{StaticResource SecondaryDockButtonStyle}"
+                            Content="Ctrl + Shift + S"
+                            FontSize="11.5"
+                            Padding="8,5.5"
+                            Margin="2.5,0,2.5,0"
+                            Click="OnPresetCtrlShiftSClick"/>
+                    <Button Style="{StaticResource SecondaryDockButtonStyle}"
+                            Content="F9"
+                            FontSize="11.5"
+                            Padding="8,5.5"
+                            Margin="5,0,0,0"
+                            Click="OnPresetF9Click"/>
+                </UniformGrid>
+            </StackPanel>
+        </Border>
+
+        <!-- Footer Buttons -->
+        <DockPanel Grid.Row="2" LastChildFill="False">
+            <TextBlock x:Name="RegistrationModeText"
+                       DockPanel.Dock="Left"
+                       Text=""
+                       Foreground="#FF7D889E"
+                       FontSize="10.5"
+                       VerticalAlignment="Center"
+                       MaxWidth="215"
+                       TextTrimming="CharacterEllipsis"/>
+
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <Button Style="{StaticResource SecondaryDockButtonStyle}"
+                        Content="Cerrar"
+                        Padding="14,7"
+                        Margin="0,0,8,0"
+                        Click="OnCancelClick"/>
+                <Button x:Name="SaveShortcutButton"
+                        Style="{StaticResource PrimaryDockButtonStyle}"
+                        Content="Guardar atajo"
+                        Padding="15,7"
+                        Click="OnSaveClick"/>
+            </StackPanel>
+        </DockPanel>
+    </Grid>
+</Window>
