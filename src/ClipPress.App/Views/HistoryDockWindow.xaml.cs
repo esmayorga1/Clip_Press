@@ -9,21 +9,49 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Shapes;
 using System.Windows.Threading;
 using ClipPress.Core.Interfaces;
 using ClipPress.Core.Models;
 using ClipPress.Infrastructure.Clipboard;
 using Microsoft.Win32;
+using Path = System.IO.Path;
 
 namespace ClipPress.App.Views;
 
 /// <summary>
-/// Compact corner popup tray (Screenpresso-style) allowing instant recovery, non-destructive re-editing,
-/// individual or group selection, dual-format Ctrl+C copying, and drag-and-drop to folders/Drive.
+/// Compact modern 3×3 corner popup tray allowing instant visual scanning, sharp previews,
+/// one-click Copy/Edit hover actions, non-destructive re-editing, group selection,
+/// dual-format Ctrl+C copying, and drag-and-drop to folders/Drive.
 /// </summary>
 public partial class HistoryDockWindow : Window
 {
-    private const string DefaultHintText = "Doble clic: editar  •  Checkbox: grupo  •  Ctrl+C: copiar";
+    private const double DefaultTrayWidth = 660;
+    private const double DefaultTrayHeight = 556;
+    private const string DefaultHintText = "Clic: seleccionar  •  Hover: Copiar / Editar  •  Ctrl+C: copiar";
+
+    private static readonly SolidColorBrush CardRestingBg = CreateFrozenBrush(Color.FromRgb(22, 27, 38));
+    private static readonly SolidColorBrush CardHoverBg = CreateFrozenBrush(Color.FromRgb(30, 37, 52));
+    private static readonly SolidColorBrush CardSelectedBg = CreateFrozenBrush(Color.FromRgb(46, 28, 34));
+    private static readonly SolidColorBrush CardRestingBorder = CreateFrozenBrush(Color.FromArgb(30, 255, 255, 255));
+    private static readonly SolidColorBrush CardHoverBorder = CreateFrozenBrush(Color.FromArgb(75, 255, 255, 255));
+    private static readonly SolidColorBrush CardSelectedBorder = CreateFrozenBrush(Color.FromRgb(229, 57, 53));
+    private static readonly SolidColorBrush PreviewSurfaceBg = CreateFrozenBrush(Color.FromRgb(12, 16, 24));
+    private static readonly SolidColorBrush PreviewInnerBorder = CreateFrozenBrush(Color.FromArgb(24, 255, 255, 255));
+    private static readonly SolidColorBrush TextPrimaryBrush = CreateFrozenBrush(Color.FromRgb(242, 245, 250));
+    private static readonly SolidColorBrush TextMutedBrush = CreateFrozenBrush(Color.FromRgb(149, 160, 179));
+    private static readonly SolidColorBrush FeedbackOkBrush = CreateFrozenBrush(Color.FromRgb(102, 217, 138));
+    private static readonly SolidColorBrush FeedbackErrorBrush = CreateFrozenBrush(Color.FromRgb(239, 83, 80));
+    private static readonly SolidColorBrush HoverPillBg = CreateFrozenBrush(Color.FromArgb(228, 17, 21, 31));
+    private static readonly SolidColorBrush HoverPillBorder = CreateFrozenBrush(Color.FromArgb(52, 255, 255, 255));
+    private static readonly SolidColorBrush QuickCopyBg = CreateFrozenBrush(Color.FromRgb(229, 57, 53));
+    private static readonly SolidColorBrush QuickCopyHoverBg = CreateFrozenBrush(Color.FromRgb(255, 82, 82));
+    private static readonly SolidColorBrush QuickEditBg = CreateFrozenBrush(Color.FromArgb(40, 255, 255, 255));
+    private static readonly SolidColorBrush QuickEditHoverBg = CreateFrozenBrush(Color.FromArgb(72, 255, 255, 255));
+    private static readonly SolidColorBrush BadgeRedBg = CreateFrozenBrush(Color.FromArgb(230, 229, 57, 53));
+
+    private static readonly FontFamily UiFont = new("Segoe UI Variable Text, Segoe UI");
+    private static readonly FontFamily MonoFont = new("Cascadia Mono, Consolas");
 
     private readonly ICaptureRepository _repository;
     private readonly SmartClipboardService _clipboardService;
@@ -38,6 +66,8 @@ public partial class HistoryDockWindow : Window
     private Point _dragOrigin;
     private bool _dragArmed;
     private string? _dragCandidateId;
+    private string? _deferredSingleSelectId;
+    private int _deferredSingleSelectIndex = -1;
 
     public event EventHandler? CaptureRequested;
     public event EventHandler<CaptureItem>? EditCaptureRequested;
@@ -140,8 +170,10 @@ public partial class HistoryDockWindow : Window
     private void PositionAtBottomRightCorner()
     {
         Rect workArea = SystemParameters.WorkArea;
-        Left = workArea.Right - Width - 6;
-        Top = workArea.Bottom - Height - 4;
+        Width = Math.Min(DefaultTrayWidth, Math.Max(460, workArea.Width - 24));
+        Height = Math.Min(DefaultTrayHeight, Math.Max(360, workArea.Height - 24));
+        Left = workArea.Right - Width - 8;
+        Top = workArea.Bottom - Height - 6;
     }
 
     private void OnDisplaySettingsChanged(object? sender, EventArgs e)
@@ -178,54 +210,66 @@ public partial class HistoryDockWindow : Window
 
     private Border BuildCaptureCard(CaptureItem item, int index, out CardVisualRefs refs)
     {
+        string title = string.IsNullOrWhiteSpace(item.SourceWindowTitle)
+            ? item.ExportFileName
+            : item.SourceWindowTitle;
+        string localTime = item.CreatedAtUtc.ToLocalTime().ToString("HH:mm");
+        string localDate = item.CreatedAtUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm");
+
         var cardBorder = new Border
         {
-            Width = 156,
-            Height = 126,
+            Height = 132,
             Margin = new Thickness(4),
-            CornerRadius = new CornerRadius(8),
-            Background = new SolidColorBrush(Color.FromRgb(32, 37, 47)),
-            BorderThickness = new Thickness(2),
-            BorderBrush = new SolidColorBrush(Color.FromArgb(35, 255, 255, 255)),
+            CornerRadius = new CornerRadius(10),
+            Background = CardRestingBg,
+            BorderThickness = new Thickness(1.5),
+            BorderBrush = CardRestingBorder,
             Cursor = Cursors.Hand,
-            Tag = item.Id
+            Tag = item.Id,
+            ToolTip = $"{title}\n{item.Width}×{item.Height} px  •  {localDate}"
         };
 
         var grid = new Grid();
         grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(34) });
+        grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(27) });
 
+        // Crisp high-DPI preview area
         var thumbHost = new Grid
         {
-            Margin = new Thickness(4, 4, 4, 2),
+            Margin = new Thickness(5, 5, 5, 2),
             ClipToBounds = true
         };
 
         var thumbBg = new Border
         {
-            CornerRadius = new CornerRadius(5),
-            Background = new SolidColorBrush(Color.FromRgb(18, 21, 27)),
+            CornerRadius = new CornerRadius(7),
+            Background = PreviewSurfaceBg,
+            BorderBrush = PreviewInnerBorder,
+            BorderThickness = new Thickness(1),
             ClipToBounds = true
         };
 
         var thumbImg = new Image
         {
             Stretch = Stretch.Uniform,
-            Source = LoadImageSafe(File.Exists(item.ThumbnailPath) ? item.ThumbnailPath : item.RenderedImagePath),
-            SnapsToDevicePixels = true
+            Source = LoadSharpThumbnailSafe(item),
+            SnapsToDevicePixels = true,
+            UseLayoutRounding = true
         };
-        RenderOptions.SetBitmapScalingMode(thumbImg, BitmapScalingMode.HighQuality);
+        RenderOptions.SetBitmapScalingMode(thumbImg, BitmapScalingMode.Fant);
         thumbBg.Child = thumbImg;
         thumbHost.Children.Add(thumbBg);
 
+        // Clean top-left group checkbox (shown on hover or when selected)
         var checkBox = new CheckBox
         {
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Top,
-            Margin = new Thickness(4, 4, 0, 0),
+            Margin = new Thickness(5, 5, 0, 0),
             IsChecked = _selectedIds.Contains(item.Id),
             Focusable = false,
-            ToolTip = "Incluir en selección grupal"
+            ToolTip = "Incluir en selección grupal",
+            Opacity = _selectedIds.Contains(item.Id) ? 1.0 : 0.0
         };
         checkBox.Click += (_, e) =>
         {
@@ -244,22 +288,23 @@ public partial class HistoryDockWindow : Window
         };
         thumbHost.Children.Add(checkBox);
 
+        // Annotation counter badge
         if (item.AnnotationCount > 0)
         {
             var annBadge = new Border
             {
                 HorizontalAlignment = HorizontalAlignment.Right,
                 VerticalAlignment = VerticalAlignment.Top,
-                Margin = new Thickness(0, 4, 4, 0),
-                Background = new SolidColorBrush(Color.FromArgb(220, 229, 57, 53)),
+                Margin = new Thickness(0, 5, 5, 0),
+                Background = BadgeRedBg,
                 CornerRadius = new CornerRadius(7),
-                Padding = new Thickness(5, 1, 5, 1),
+                Padding = new Thickness(6, 1.5, 6, 1.5),
                 IsHitTestVisible = false,
                 Child = new TextBlock
                 {
                     Text = $"✎ {item.AnnotationCount}",
                     Foreground = Brushes.White,
-                    FontFamily = new FontFamily("Segoe UI"),
+                    FontFamily = UiFont,
                     FontSize = 9.5,
                     FontWeight = FontWeights.Bold
                 }
@@ -267,36 +312,74 @@ public partial class HistoryDockWindow : Window
             thumbHost.Children.Add(annBadge);
         }
 
+        // Hover quick-action pill (1-click Copy or Edit directly on any card)
+        var hoverActionsBar = new Border
+        {
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Bottom,
+            Margin = new Thickness(0, 0, 5, 5),
+            Background = HoverPillBg,
+            BorderBrush = HoverPillBorder,
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(7),
+            Padding = new Thickness(3),
+            Visibility = Visibility.Collapsed
+        };
+
+        var hoverStack = new StackPanel { Orientation = Orientation.Horizontal };
+
+        var quickCopyBtn = BuildQuickCardActionButton(
+            "Copiar",
+            QuickCopyBg,
+            QuickCopyHoverBg,
+            "Copiar esta captura ahora (Word / Carpeta / Drive)",
+            () => CopySingleItemDirect(item));
+
+        var quickEditBtn = BuildQuickCardActionButton(
+            "Editar",
+            QuickEditBg,
+            QuickEditHoverBg,
+            "Abrir en Editor Studio",
+            () => EditCaptureRequested?.Invoke(this, item));
+        quickEditBtn.Margin = new Thickness(3, 0, 0, 0);
+
+        hoverStack.Children.Add(quickCopyBtn);
+        hoverStack.Children.Add(quickEditBtn);
+        hoverActionsBar.Child = hoverStack;
+        thumbHost.Children.Add(hoverActionsBar);
+
         Grid.SetRow(thumbHost, 0);
         grid.Children.Add(thumbHost);
 
-        var footer = new StackPanel
+        // Clean single-line footer: Title on left, HH:mm timestamp on right
+        var footer = new DockPanel
         {
-            Margin = new Thickness(6, 1, 6, 3),
-            VerticalAlignment = VerticalAlignment.Center
+            Margin = new Thickness(7, 0, 7, 3),
+            VerticalAlignment = VerticalAlignment.Center,
+            LastChildFill = true
         };
 
-        string title = string.IsNullOrWhiteSpace(item.SourceWindowTitle)
-            ? item.ExportFileName
-            : item.SourceWindowTitle;
+        var timeBlock = new TextBlock
+        {
+            Text = localTime,
+            Foreground = TextMutedBrush,
+            FontFamily = MonoFont,
+            FontSize = 9.5,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(6, 0, 0, 0)
+        };
+        DockPanel.SetDock(timeBlock, Dock.Right);
+        footer.Children.Add(timeBlock);
 
         footer.Children.Add(new TextBlock
         {
             Text = title,
-            Foreground = new SolidColorBrush(Color.FromRgb(240, 243, 248)),
-            FontFamily = new FontFamily("Segoe UI"),
+            Foreground = TextPrimaryBrush,
+            FontFamily = UiFont,
             FontSize = 10.5,
             FontWeight = FontWeights.Medium,
+            VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis
-        });
-
-        string localTime = item.CreatedAtUtc.ToLocalTime().ToString("HH:mm");
-        footer.Children.Add(new TextBlock
-        {
-            Text = $"{localTime} • {item.Width}×{item.Height}",
-            Foreground = new SolidColorBrush(Color.FromRgb(154, 164, 181)),
-            FontFamily = new FontFamily("Consolas"),
-            FontSize = 9.5
         });
 
         Grid.SetRow(footer, 1);
@@ -304,17 +387,56 @@ public partial class HistoryDockWindow : Window
 
         cardBorder.Child = grid;
 
+        var localRefs = new CardVisualRefs(cardBorder, checkBox, hoverActionsBar);
+
+        cardBorder.MouseEnter += (_, _) =>
+        {
+            bool isSelected = _selectedIds.Contains(item.Id);
+            hoverActionsBar.Visibility = Visibility.Visible;
+            checkBox.Opacity = 1.0;
+            if (!isSelected)
+            {
+                cardBorder.Background = CardHoverBg;
+                cardBorder.BorderBrush = CardHoverBorder;
+            }
+        };
+
+        cardBorder.MouseLeave += (_, _) =>
+        {
+            bool isSelected = _selectedIds.Contains(item.Id);
+            hoverActionsBar.Visibility = Visibility.Collapsed;
+            checkBox.Opacity = isSelected ? 1.0 : 0.0;
+            cardBorder.Background = isSelected ? CardSelectedBg : CardRestingBg;
+            cardBorder.BorderBrush = isSelected ? CardSelectedBorder : CardRestingBorder;
+        };
+
         cardBorder.MouseLeftButtonDown += (_, e) =>
         {
             if (e.ClickCount >= 2)
             {
                 _dragArmed = false;
+                _deferredSingleSelectId = null;
                 EditCaptureRequested?.Invoke(this, item);
                 e.Handled = true;
                 return;
             }
 
-            HandleCardSelectionClick(item.Id, index);
+            bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
+            bool shift = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+
+            // Preserve multi-selection when pressing on an already-selected card so the user
+            // can drag all selected captures together to OneDrive, Google Drive, or a folder.
+            if (!ctrl && !shift && _selectedIds.Count > 1 && _selectedIds.Contains(item.Id))
+            {
+                _deferredSingleSelectId = item.Id;
+                _deferredSingleSelectIndex = index;
+            }
+            else
+            {
+                _deferredSingleSelectId = null;
+                HandleCardSelectionClick(item.Id, index);
+            }
+
             _dragOrigin = e.GetPosition(this);
             _dragArmed = true;
             _dragCandidateId = item.Id;
@@ -328,19 +450,72 @@ public partial class HistoryDockWindow : Window
             }
 
             Point current = e.GetPosition(this);
-            if (Math.Abs(current.X - _dragOrigin.X) >= SystemParameters.MinimumHorizontalDragDistance + 4
-                || Math.Abs(current.Y - _dragOrigin.Y) >= SystemParameters.MinimumVerticalDragDistance + 4)
+            if (Math.Abs(current.X - _dragOrigin.X) >= SystemParameters.MinimumHorizontalDragDistance + 3
+                || Math.Abs(current.Y - _dragOrigin.Y) >= SystemParameters.MinimumVerticalDragDistance + 3)
             {
                 _dragArmed = false;
+                _deferredSingleSelectId = null;
                 StartDragDropForSelection(_dragCandidateId);
             }
         };
 
-        cardBorder.MouseLeftButtonUp += (_, _) => _dragArmed = false;
+        cardBorder.MouseLeftButtonUp += (_, _) =>
+        {
+            _dragArmed = false;
+            if (_deferredSingleSelectId == item.Id)
+            {
+                _deferredSingleSelectId = null;
+                HandleCardSelectionClick(item.Id, _deferredSingleSelectIndex);
+            }
+        };
         cardBorder.ContextMenu = BuildCardContextMenu(item);
 
-        refs = new CardVisualRefs(cardBorder, checkBox);
+        refs = localRefs;
         return cardBorder;
+    }
+
+    private static Border BuildQuickCardActionButton(
+        string label,
+        Brush normalBg,
+        Brush hoverBg,
+        string tooltip,
+        Action onClick)
+    {
+        var btn = new Border
+        {
+            Background = normalBg,
+            CornerRadius = new CornerRadius(5),
+            Padding = new Thickness(7, 2.5, 7, 2.5),
+            Cursor = Cursors.Hand,
+            ToolTip = tooltip,
+            Child = new TextBlock
+            {
+                Text = label,
+                Foreground = Brushes.White,
+                FontFamily = UiFont,
+                FontSize = 10,
+                FontWeight = FontWeights.SemiBold,
+                VerticalAlignment = VerticalAlignment.Center
+            }
+        };
+
+        btn.MouseEnter += (_, _) => btn.Background = hoverBg;
+        btn.MouseLeave += (_, _) => btn.Background = normalBg;
+        btn.MouseLeftButtonDown += (_, e) =>
+        {
+            e.Handled = true;
+            onClick();
+        };
+
+        return btn;
+    }
+
+    private void CopySingleItemDirect(CaptureItem item)
+    {
+        _selectedIds.Clear();
+        _selectedIds.Add(item.Id);
+        UpdateSelectionUi();
+        CopySelectedToClipboard();
     }
 
     private ContextMenu BuildCardContextMenu(CaptureItem item)
@@ -387,11 +562,11 @@ public partial class HistoryDockWindow : Window
         return menu;
     }
 
-    private void OpenCaptureInExplorer(CaptureItem item)
+    private void OpenCaptureInExplorer(CaptureItem? item)
     {
         try
         {
-            if (!string.IsNullOrWhiteSpace(item.RenderedImagePath) && File.Exists(item.RenderedImagePath))
+            if (item is not null && !string.IsNullOrWhiteSpace(item.RenderedImagePath) && File.Exists(item.RenderedImagePath))
             {
                 Process.Start("explorer.exe", $"/select,\"{item.RenderedImagePath}\"");
             }
@@ -468,7 +643,18 @@ public partial class HistoryDockWindow : Window
         try
         {
             var dataObject = _clipboardService.BuildGroupDataObject(selected);
-            DragDrop.DoDragDrop(this, dataObject, DragDropEffects.Copy);
+            string dragLabel = selected.Count == 1
+                ? "Arrastrando 1 archivo..."
+                : $"Arrastrando {selected.Count} archivos a carpeta / OneDrive / Drive...";
+            ShowFeedback(dragLabel);
+
+            DragDropEffects result = DragDrop.DoDragDrop(this, dataObject, DragDropEffects.Copy);
+            if (result != DragDropEffects.None)
+            {
+                ShowFeedback(selected.Count == 1
+                    ? "✓ 1 archivo enviado"
+                    : $"✓ {selected.Count} archivos enviados");
+            }
         }
         catch (Exception ex)
         {
@@ -486,19 +672,32 @@ public partial class HistoryDockWindow : Window
             }
 
             bool isSelected = _selectedIds.Contains(item.Id);
+            bool isHovered = refs.CardBorder.IsMouseOver;
+
             refs.CheckBox.IsChecked = isSelected;
-            refs.CardBorder.BorderBrush = isSelected
-                ? new SolidColorBrush(Color.FromRgb(229, 57, 53))
-                : new SolidColorBrush(Color.FromArgb(35, 255, 255, 255));
-            refs.CardBorder.Background = isSelected
-                ? new SolidColorBrush(Color.FromRgb(47, 34, 38))
-                : new SolidColorBrush(Color.FromRgb(32, 37, 47));
+            refs.CheckBox.Opacity = (isSelected || isHovered) ? 1.0 : 0.0;
+
+            if (isSelected)
+            {
+                refs.CardBorder.BorderBrush = CardSelectedBorder;
+                refs.CardBorder.Background = CardSelectedBg;
+            }
+            else if (isHovered)
+            {
+                refs.CardBorder.BorderBrush = CardHoverBorder;
+                refs.CardBorder.Background = CardHoverBg;
+            }
+            else
+            {
+                refs.CardBorder.BorderBrush = CardRestingBorder;
+                refs.CardBorder.Background = CardRestingBg;
+            }
         }
 
         int total = _items.Count;
         int sel = _selectedIds.Count;
 
-        CountBadgeText.Text = sel > 0 ? $"{sel}/{total}" : total.ToString();
+        CountBadgeText.Text = sel > 0 ? $"{sel} / {total}" : total.ToString();
 
         CopyButton.IsEnabled = sel > 0;
         CopyButton.Content = sel > 1 ? $"Copiar ({sel})" : "Copiar";
@@ -507,6 +706,14 @@ public partial class HistoryDockWindow : Window
         DeleteButton.IsEnabled = sel > 0;
         SelectAllButton.IsEnabled = total > 0;
         SelectAllButton.Content = (total > 0 && sel == total) ? "Ning." : "Todo";
+
+        if (!_feedbackResetTimer.IsEnabled)
+        {
+            FeedbackStatusText.Text = sel > 1
+                ? $"{sel} seleccionadas — arrastra cualquiera a OneDrive / carpeta o pulsa Ctrl+C"
+                : DefaultHintText;
+            FeedbackStatusText.Foreground = TextMutedBrush;
+        }
     }
 
     private List<CaptureItem> GetSelectedItems() =>
@@ -579,9 +786,7 @@ public partial class HistoryDockWindow : Window
     private void ShowFeedback(string message, bool isError = false)
     {
         FeedbackStatusText.Text = message;
-        FeedbackStatusText.Foreground = isError
-            ? new SolidColorBrush(Color.FromRgb(239, 83, 80))
-            : new SolidColorBrush(Color.FromRgb(102, 187, 106));
+        FeedbackStatusText.Foreground = isError ? FeedbackErrorBrush : FeedbackOkBrush;
         _feedbackResetTimer.Stop();
         _feedbackResetTimer.Start();
     }
@@ -589,7 +794,7 @@ public partial class HistoryDockWindow : Window
     private void ResetFeedbackText()
     {
         FeedbackStatusText.Text = DefaultHintText;
-        FeedbackStatusText.Foreground = new SolidColorBrush(Color.FromRgb(166, 175, 191));
+        FeedbackStatusText.Foreground = TextMutedBrush;
     }
 
     private void OnNewCaptureClick(object sender, RoutedEventArgs e)
@@ -630,6 +835,12 @@ public partial class HistoryDockWindow : Window
     }
 
     private void OnCopySelectedClick(object sender, RoutedEventArgs e) => CopySelectedToClipboard();
+
+    private void OnOpenFolderClick(object sender, RoutedEventArgs e)
+    {
+        var firstSelected = GetSelectedItems().FirstOrDefault();
+        OpenCaptureInExplorer(firstSelected);
+    }
 
     private async void OnDeleteSelectedClick(object sender, RoutedEventArgs e) => await DeleteSelectedAsync();
 
@@ -692,8 +903,16 @@ public partial class HistoryDockWindow : Window
         }
     }
 
-    private static BitmapImage? LoadImageSafe(string path)
+    /// <summary>
+    /// Decodes a high-DPI sharp thumbnail directly from the full-resolution rendered PNG
+    /// (falling back to thumb.png only if missing) so screenshots stay crystal-clear on HiDPI displays.
+    /// </summary>
+    private static BitmapImage? LoadSharpThumbnailSafe(CaptureItem item)
     {
+        string path = !string.IsNullOrWhiteSpace(item.RenderedImagePath) && File.Exists(item.RenderedImagePath)
+            ? item.RenderedImagePath
+            : item.ThumbnailPath;
+
         if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
         {
             return null;
@@ -706,6 +925,17 @@ public partial class HistoryDockWindow : Window
             var img = new BitmapImage();
             img.BeginInit();
             img.CacheOption = BitmapCacheOption.OnLoad;
+
+            // Decode at ~2.5× card preview resolution for crisp text/UI readability at 100%-200% DPI.
+            if (item.Height > item.Width && item.Height > 360)
+            {
+                img.DecodePixelHeight = 360;
+            }
+            else if (item.Width > 540 || item.Width <= 0)
+            {
+                img.DecodePixelWidth = 540;
+            }
+
             img.StreamSource = ms;
             img.EndInit();
             img.Freeze();
@@ -717,5 +947,12 @@ public partial class HistoryDockWindow : Window
         }
     }
 
-    private sealed record CardVisualRefs(Border CardBorder, CheckBox CheckBox);
+    private static SolidColorBrush CreateFrozenBrush(Color color)
+    {
+        var brush = new SolidColorBrush(color);
+        brush.Freeze();
+        return brush;
+    }
+
+    private sealed record CardVisualRefs(Border CardBorder, CheckBox CheckBox, Border HoverActionsBar);
 }

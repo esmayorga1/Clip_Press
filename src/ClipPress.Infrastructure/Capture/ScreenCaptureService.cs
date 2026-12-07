@@ -193,7 +193,7 @@ public sealed class ScreenCaptureService : IScreenCapturer
         return bitmap;
     }
 
-    public static byte[] CreateThumbnailPng(byte[] sourcePngBytes, int maxWidth = 320, int maxHeight = 200)
+    public static byte[] CreateThumbnailPng(byte[] sourcePngBytes, int maxWidth = 640, int maxHeight = 400)
     {
         using var inputStream = new MemoryStream(sourcePngBytes);
         using var sourceImage = Image.FromStream(inputStream);
