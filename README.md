@@ -1,67 +1,200 @@
-# ClipPress v1.3.0
+<div align="center">
 
-Aplicación nativa de escritorio para Windows (C# / .NET 6 WPF) enfocada **exclusivamente en la captura de pantallas**, edición vectorial no destructiva, atajo de captura personalizable (`Impr Pant` por defecto), clasificación automática por día, portapapeles inteligente dual y **control universal por agentes de IA (MCP + CLI JSON + Skill)**.
+# ClipPress
 
-## Características v1.0.0
+**Captura inteligente de pantallas para Windows, bandeja 3×3 con arrastre múltiple, edición vectorial no destructiva y control nativo por agentes de IA.**
 
-1. **Barra superior flotante estilo Fluent Glass**: Cápsula discreta en el borde superior central que se despliega suavemente al acercar el cursor para disparar capturas o abrir la bandeja sin robar foco.
-2. **Detección inteligente de ventanas y regiones (Win32 + DWM)**: Congela el escritorio multi-monitor DPI-aware (`PerMonitorV2` + `BitBlt`), detecta ventanas y sub-paneles respetando el orden Z exacto (`DWMWA_EXTENDED_FRAME_BOUNDS`), captura con **1 clic** o **arrastre de región libre**, y permite forzar ventana completa con **`Alt`**.
-3. **Editor de anotaciones NO destructivo**:
-   - **Flechas (`A`)**, **Cuadros con 8 colores (`R`)**, **Texto editable en sitio (`T`)** y **Numeración secuencial `1, 2, 3...` (`N`)**.
-   - **Re-editable después de guardar**: guarda `original.png` intacto + `annotations.json` + PNG renderizado. Puedes reabrir cualquier captura días después y mover, redimensionar, cambiar color o eliminar cualquier anotación (`Supr`) con **Undo/Redo (`Ctrl+Z` / `Ctrl+Y`)**.
-   - **Nitidez real 1:1 y Zoom/Paneo**: rueda del ratón directa hacia el cursor (`20%`–`500%`), barra con `−`, Slider, `+`, `100%`, `Ajustar`, y paneo con `Espacio + arrastrar` o botón central.
-4. **Bandeja inferior compacta y persistente**: Ventanita compacta y arrastrable (`368 × 456 px`, esquina inferior derecha) con cuadrícula vertical, selección individual y grupal (checkboxes, `Ctrl+Clic`, `Shift+Clic`, `Ctrl+A`), arrastre directo (Drag & Drop) y reapertura con doble clic.
-5. **Portapapeles Inteligente Dual (Individual y Grupal)**:
-   - **Individual (`Ctrl+C` en 1 captura)**: coloca simultáneamente `Bitmap` + `PNG` + `FileDrop` (`CF_HDROP`) + `Preferred DropEffect = Copy`. Pega con `Ctrl+V` en Word/Docs/WhatsApp (imagen) **o** directamente en cualquier carpeta / Google Drive (archivo `.png`) sin buscar el archivo en disco.
-   - **Grupal (`Ctrl+C` en varias capturas)**: coloca todos los `.png` seleccionados en `CF_HDROP` para pegar/subir el lote completo con un solo `Ctrl+V`.
-6. **Control por Agentes de IA (`Antigravity`, `Codex`, `OpenClaw`, `Claude Code`, `Cursor`)**:
-   - **Servidor MCP nativo (`ClipPress.Cli.exe mcp`)** sobre `stdio` JSON-RPC 2.0 (9 herramientas + 3 recursos).
-   - **CLI JSON determinista (`ClipPress.Cli.exe`)** para listar ventanas, capturar, anotar flujos paso a paso por lotes (`1, 2, 3...`, cuadros, flechas, texto), copiar y controlar la GUI viva vía Named Pipe IPC (`ClipPress_IPC_v1`).
-   - **Skill universal**: [`.agents/skills/clippress/SKILL.md`](.agents/skills/clippress/SKILL.md), [`AGENTS.md`](AGENTS.md) y guía multi-agente [`docs/AI_AGENTS.md`](docs/AI_AGENTS.md).
+[![Platform](https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0078D6?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/esmayorga1/Clip_Press)
+[![Runtime](https://img.shields.io/badge/.NET-6.0%20WPF-512BD4?style=for-the-badge&logo=dotnet&logoColor=white)](https://dotnet.microsoft.com/download/dotnet/6.0)
+[![Architecture](https://img.shields.io/badge/Architecture-Clean%20Architecture-1F2937?style=for-the-badge)](docs/ARCHITECTURE.md)
+[![AI Ready](https://img.shields.io/badge/AI%20Agents-MCP%20%2B%20CLI%20JSON-E53935?style=for-the-badge)](docs/AI_AGENTS.md)
+[![Tests](https://img.shields.io/badge/Tests-43%20xUnit%20Passing-2E7D32?style=for-the-badge)](#compilación-pruebas-y-publicación)
+
+<p>
+  <a href="#características-principales">Características</a> •
+  <a href="#flujo-de-trabajo">Flujo de trabajo</a> •
+  <a href="#atajos-de-teclado">Atajos</a> •
+  <a href="#almacenamiento-y-destino">Almacenamiento</a> •
+  <a href="#control-por-agentes-de-ia">Agentes de IA</a> •
+  <a href="#inicio-rápido">Inicio rápido</a> •
+  <a href="#arquitectura">Arquitectura</a>
+</p>
+
+</div>
+
+---
+
+## Descripción
+
+**ClipPress** es una aplicación nativa de escritorio para Windows (C# / `.NET 6 WPF`) diseñada para ofrecer un flujo de captura de pantalla **rápido, nítido y sin fricción**:
+
+- Capturas en un clic (ventana, panel interno o región libre) con atajo global personalizable (`Impr Pant` por defecto).
+- Copia automática al portapapeles dual + apertura directa de la **bandeja moderna 3×3**, abriendo el editor únicamente cuando necesitas anotar.
+- Arrastre múltiple directo hacia **OneDrive**, **Google Drive** o carpetas de Windows.
+- Organización automática en carpetas por día (`yyyy-MM-dd`) en la **carpeta de destino que tú elijas**, preservando siempre `original.png` para re-edición 100% no destructiva.
+
+---
+
+## Características Principales
+
+| Módulo | Qué ofrece |
+| :--- | :--- |
+| **Atajo Global Personalizable** | Usa **`Impr Pant`** por defecto o configura cualquier tecla/combinación (`F9`, `Ctrl+Shift+S`, etc.) desde la app. Incluye respaldo automático `WH_KEYBOARD_LL` cuando Windows u otra app reservan la tecla. |
+| **Detección Inteligente Win32 + DWM** | Escritorio congelado multi-monitor con `PerMonitorV2` + `BitBlt` y detección de ventanas/sub-paneles por orden Z exacto (`DWMWA_EXTENDED_FRAME_BOUNDS`). Un clic captura el objetivo; arrastrar selecciona región libre; `Alt` fuerza ventana completa. |
+| **Bandeja Moderna 3×3** | Ventana flotante compacta de esquina (`3×3` = 9 miniaturas visibles) con decodificación directa en alta nitidez, botones rápidos **Copiar** y **Editar** en hover, selección grupal (`Checkbox`, `Ctrl+Clic`, `Shift+Clic`, `Ctrl+A`) y **arrastre múltiple (Drag & Drop)** hacia OneDrive, Google Drive o carpetas. |
+| **Portapapeles Inteligente Dual** | **1 captura (`Ctrl+C`)**: coloca `Bitmap` + `PNG` + `CF_HDROP` + `Copy` a la vez (pega imagen en Word/Docs/Teams **o** archivo `.png` en carpetas/Drive). **Varias capturas**: copia el lote completo `.png` en `CF_HDROP`. |
+| **Editor Studio No Destructivo** | Interfaz moderna de 3 zonas (rail vertical de herramientas, lienzo con zoom `20%–500%` y nitidez real `1:1`, inspector contextual derecho). Herramientas: **Flechas (`A`)**, **Cuadros con 6 fondos (`R`)**, **Texto editable en sitio (`T`)**, **Pasos secuenciales `1..N` (`N`)** y **Recorte no destructivo (`C`)**, con tamaños personalizados y `Undo/Redo`. |
+| **Carpeta de Destino y Clasificación Diaria** | Define libremente dónde guardar todas tus capturas desde **`Destino...`** en la bandeja o desde el ícono del sistema. Organiza automáticamente cada imagen por fecha (`yyyy-MM-dd\ClipPress_*.png`) sin perder las capas editables. |
+| **Barra Superior Flotante** | Cápsula minimalista estilo Fluent 2 en el borde superior central que se despliega suavemente al acercar el cursor sin robar foco. |
+| **Control por Agentes de IA** | Servidor **MCP nativo (`stdio` JSON-RPC 2.0)**, **CLI JSON determinista** e **IPC local** para que agentes como Antigravity, Codex, OpenClaw, Claude Code o Cursor capturen, anoten y copien pantallas automáticamente. |
+
+---
+
+## Flujo de Trabajo
+
+```mermaid
+flowchart LR
+    A["Impr Pant / Barra superior"] --> B["Overlay DPI-aware<br/>(1 clic o región)"]
+    B --> C["Guardado diario<br/>yyyy-MM-dd + .project"]
+    C --> D["Copia Dual automática<br/>(Word + Archivo .png)"]
+    D --> E["Bandeja moderna 3×3<br/>Lista para pegar o arrastrar"]
+    E -->|"Ctrl+V / Arrastrar 1 o N"| F["Word, OneDrive,<br/>Drive o Carpetas"]
+    E -->|"Clic en Editar / Doble clic"| G["Editor Studio<br/>(Flechas, Cuadros, Texto, 1..N, Recorte)"]
+    G -->|"Ctrl+S / Guardar"| E
+```
+
+---
 
 ## Atajos de Teclado
 
+### Globales y Captura
+
 | Contexto | Atajo | Acción |
 | :--- | :--- | :--- |
-| Global | `Impr Pant` o `Ctrl+Shift+S` | Iniciar captura de ventana o región |
-| Global | `Ctrl+Shift+H` | Mostrar / ocultar bandeja de capturas |
-| Overlay de captura | `Clic` / `Arrastrar` / `Alt` / `Esc` | Capturar ventana / región libre / ventana completa / cancelar |
-| Editor | `V`, `A`, `R`, `T`, `N` | Seleccionar, Flecha, Cuadro, Texto, Pasos `1..N` |
-| Editor | `Ctrl+Z` / `Ctrl+Y` / `Supr` | Deshacer / Rehacer / Eliminar selección |
-| Editor | `Rueda` / `Ctrl++` / `Ctrl+-` / `Ctrl+0` / `Ctrl+1` | Zoom interactivo / 100% nítido / Ajustar |
-| Editor | `Espacio + Arrastrar` / `Botón central` | Desplazar (paneo) con zoom activo |
-| Editor | `Ctrl+S` / `Ctrl+Shift+C` | Guardar / Guardar y Copiar |
-| Bandeja | `Ctrl+C` / `Enter` / `Ctrl+A` / `Supr` | Copiar (dual) / Editar / Seleccionar todo / Eliminar |
+| **Global** | `Impr Pant` *(personalizable)* | Iniciar captura de ventana o región |
+| **Global** | `Ctrl + Shift + H` | Mostrar / ocultar la bandeja 3×3 |
+| **Overlay de captura** | `Clic` | Capturar ventana o sub-panel resaltado |
+| **Overlay de captura** | `Arrastrar` | Capturar región libre con lupa de precisión |
+| **Overlay de captura** | `Alt` *(mantener)* | Forzar captura de la ventana completa |
+| **Overlay de captura** | `Esc` | Cancelar captura |
 
-## Requisitos y Uso
+### Bandeja 3×3
 
-- Windows 10 / 11 (x64)
-- [.NET 6.0 Desktop Runtime / SDK](https://dotnet.microsoft.com/download/dotnet/6.0)
+| Atajo / Gesto | Acción |
+| :--- | :--- |
+| `Ctrl + C` | Copiar captura seleccionada (dual) o lote de archivos `.png` |
+| `Arrastrar` *(1 o varias seleccionadas)* | Subir / copiar archivos `.png` directamente a OneDrive, Google Drive o carpetas |
+| `Doble clic` o `Enter` | Abrir captura en el Editor Studio |
+| `Checkbox` / `Ctrl + Clic` / `Shift + Clic` / `Ctrl + A` | Selección múltiple o total |
+| `Supr` | Eliminar capturas seleccionadas |
+| `Esc` | Limpiar selección o cerrar bandeja |
 
-### Ejecución rápida
-Haz doble clic en `Abrir_ClipPress.bat` (o ejecuta directamente `publish\win-x64\ClipPress.App.exe` tras publicar).
+### Editor Studio
+
+| Atajo | Acción |
+| :--- | :--- |
+| `V` · `A` · `R` · `T` · `N` · `C` | Seleccionar · Flecha · Cuadro · Texto · Pasos `1..N` · Recorte |
+| `Ctrl + Z` / `Ctrl + Y` / `Supr` | Deshacer / Rehacer / Eliminar anotación seleccionada |
+| `Rueda` · `Ctrl + +` · `Ctrl + -` | Zoom interactivo hacia el cursor (`20%` – `500%`) |
+| `Ctrl + 1` / `Ctrl + 0` | Zoom `100%` nitidez real / Ajustar a ventana |
+| `Espacio + Arrastrar` / `Botón central` | Desplazar (paneo) con zoom activo |
+| `Ctrl + S` / `Ctrl + Shift + C` | Guardar / Guardar y copiar al portapapeles |
+
+---
+
+## Almacenamiento y Destino
+
+Por defecto las capturas se guardan en `%LocalAppData%\ClipPress\Captures\`, pero puedes cambiar la carpeta raíz en cualquier momento desde:
+
+- Botón **`Destino...`** en la barra de acciones de la bandeja 3×3.
+- Ícono de ClipPress en la bandeja del sistema → **`Cambiar carpeta de guardado...`**
+- Clic derecho en la barra superior → **`Cambiar carpeta de guardado...`**
+
+La estructura generada es limpia, buscable por fecha y **100% no destructiva**:
+
+```text
+<CarpetaDestino>\
+├── 2026-12-06\
+│   ├── ClipPress_20261206_143022_a1b2.png   ← Imagen final lista para ver, compartir o subir
+│   └── .project\                            ← Carpeta oculta para edición no destructiva
+│       └── <captureId>\
+│           ├── original.png                 ← Captura original intacta (nunca se sobrescribe)
+│           ├── annotations.json             ← Capas vectoriales y recorte editables
+│           ├── thumb.png                    ← Miniatura HD (640×400)
+│           └── metadata.json                ← Metadatos de ventana, fecha y dimensiones
+└── 2026-12-07\
+    └── ...
+```
+
+Las preferencias del usuario (atajo de captura y carpeta de destino personalizada) se guardan en `%LocalAppData%\ClipPress\settings.json`.
+
+---
+
+## Control por Agentes de IA
+
+ClipPress incluye soporte de primera clase para automatización desde agentes de IA (**Antigravity**, **Codex**, **OpenClaw**, **Claude Code**, **Cursor**):
+
+- **Servidor MCP nativo (`stdio` JSON-RPC 2.0)** con 9 herramientas y 3 recursos:
+  ```powershell
+  publish\win-x64\ClipPress.Cli.exe mcp
+  ```
+- **CLI JSON determinista** para ventanas, capturas, anotaciones vectoriales por lote, copia dual y control IPC de la GUI viva:
+  ```powershell
+  publish\win-x64\ClipPress.Cli.exe status
+  publish\win-x64\ClipPress.Cli.exe windows
+  publish\win-x64\ClipPress.Cli.exe capture --mode screen --copy
+  ```
+
+> Consulta la guía paso a paso por plataforma en [`docs/AI_AGENTS.md`](docs/AI_AGENTS.md) y el skill portable en [`.agents/skills/clippress/SKILL.md`](.agents/skills/clippress/SKILL.md).
+
+---
+
+## Inicio Rápido
+
+### Requisitos
+
+- **Windows 10 / 11** (`x64`)
+- [**.NET 6.0 Desktop Runtime / SDK**](https://dotnet.microsoft.com/download/dotnet/6.0)
+
+### Ejecución inmediata
+
+Haz doble clic en [`Abrir_ClipPress.bat`](Abrir_ClipPress.bat) en la raíz del proyecto (o ejecuta directamente `publish\win-x64\ClipPress.App.exe` tras publicar).
 
 ### Compilación, Pruebas y Publicación
 
 ```powershell
-# Compilar en modo Release
+# 1. Compilar toda la solución en modo Release (0 errores, 0 advertencias)
 dotnet build ClipPress.sln -c Release
 
-# Ejecutar pruebas unitarias (27 pruebas xUnit)
-dotnet test ClipPress.sln -c Release
+# 2. Ejecutar suite completa de pruebas unitarias (43 pruebas xUnit)
+dotnet test ClipPress.sln -c Release --no-build
 
-# Publicar ejecutable listo para uso diario
-dotnet publish src/ClipPress.App/ClipPress.App.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o publish/win-x64
+# 3. Publicar aplicación WPF + CLI/MCP en publish/win-x64/
+dotnet publish src/ClipPress.App/ClipPress.App.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:DebugType=None -o publish/win-x64
+dotnet publish src/ClipPress.Cli/ClipPress.Cli.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:DebugType=None -o publish/win-x64
 ```
 
-## Ubicación de Capturas Locales
+---
 
-Las capturas no destructivas se clasifican automáticamente por día en `%LocalAppData%\ClipPress\Captures\yyyy-MM-dd\` (imagen `.png` visible directamente en el día y capas editables en `.project\<captureId>\`).
+## Arquitectura
+
+ClipPress sigue estrictamente **Clean Architecture** separando dominio puro, infraestructura Windows, interfaz WPF y automatización CLI/MCP:
+
+| Proyecto | Responsabilidad |
+| :--- | :--- |
+| [`src/ClipPress.Core`](src/ClipPress.Core) | Modelos de dominio (`CaptureItem`, `AnnotationDocument`, `HotkeyBinding`, `AppSettings`), contratos e inteligencia de resolución de objetivos sin dependencias de UI/Win32. |
+| [`src/ClipPress.Infrastructure`](src/ClipPress.Infrastructure) | Captura Win32/DWM (`BitBlt`, `PerMonitorV2`), ganchos globales de teclado (`RegisterHotKey` + `WH_KEYBOARD_LL`), almacenamiento por día no destructivo, renderizado GDI+, portapapeles dual y Named Pipe IPC. |
+| [`src/ClipPress.App`](src/ClipPress.App) | Aplicación nativa WPF: barra superior Fluent, overlay congelado, bandeja moderna 3×3, Editor Studio y diálogos de configuración de atajo y destino. |
+| [`src/ClipPress.Cli`](src/ClipPress.Cli) | CLI JSON determinista + servidor MCP nativo (`stdio` JSON-RPC 2.0) sin dependencias externas. |
+| [`tests/ClipPress.Core.Tests`](tests/ClipPress.Core.Tests) | Suite xUnit (`43` pruebas) que valida almacenamiento diario, anotaciones, recorte, captura, atajos, destino personalizable y protocolo MCP. |
+
+---
 
 ## Documentación
 
-- [Integración con Agentes de IA (Antigravity, Codex, OpenClaw, Claude Code, Cursor)](docs/AI_AGENTS.md)
-- [Skill portable del agente](.agents/skills/clippress/SKILL.md)
+- [Guía de Agentes de IA (`Antigravity`, `Codex`, `OpenClaw`, `Claude Code`, `Cursor`)](docs/AI_AGENTS.md)
+- [Skill portable de ClipPress](.agents/skills/clippress/SKILL.md)
+- [Instrucciones para agentes colaboradores (`AGENTS.md`)](AGENTS.md)
 - [Arquitectura y decisiones técnicas](docs/ARCHITECTURE.md)
 - [Hoja de ruta por hitos](docs/ROADMAP.md)
-- [Registro de cambios](CHANGELOG.md)
+- [Registro de cambios (`CHANGELOG.md`)](CHANGELOG.md)
