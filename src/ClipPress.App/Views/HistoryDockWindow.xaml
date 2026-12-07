@@ -2,8 +2,8 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="ClipPress — Bandeja"
-        Width="368"
-        Height="456"
+        Width="660"
+        Height="556"
         WindowStyle="None"
         AllowsTransparency="True"
         Background="Transparent"
@@ -14,168 +14,329 @@
         UseLayoutRounding="True"
         PreviewKeyDown="OnWindowPreviewKeyDown">
 
-    <Border Margin="8"
+    <Window.Resources>
+        <!-- Slim Modern Dark ScrollBar -->
+        <Style x:Key="SlimScrollThumbStyle" TargetType="Thumb">
+            <Setter Property="OverridesDefaultStyle" Value="True"/>
+            <Setter Property="IsTabStop" Value="False"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Thumb">
+                        <Border x:Name="ThumbPill"
+                                Background="#42FFFFFF"
+                                CornerRadius="3"
+                                Margin="1,2"/>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="ThumbPill" Property="Background" Value="#78FFFFFF"/>
+                            </Trigger>
+                            <Trigger Property="IsDragging" Value="True">
+                                <Setter TargetName="ThumbPill" Property="Background" Value="#FFE53935"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SlimVerticalScrollBarStyle" TargetType="ScrollBar">
+            <Setter Property="Width" Value="8"/>
+            <Setter Property="MinWidth" Value="8"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ScrollBar">
+                        <Grid Background="Transparent" Margin="2,2,0,2">
+                            <Track x:Name="PART_Track" IsDirectionReversed="True">
+                                <Track.DecreaseRepeatButton>
+                                    <RepeatButton Command="ScrollBar.PageUpCommand" Opacity="0" Focusable="False"/>
+                                </Track.DecreaseRepeatButton>
+                                <Track.Thumb>
+                                    <Thumb Style="{StaticResource SlimScrollThumbStyle}"/>
+                                </Track.Thumb>
+                                <Track.IncreaseRepeatButton>
+                                    <RepeatButton Command="ScrollBar.PageDownCommand" Opacity="0" Focusable="False"/>
+                                </Track.IncreaseRepeatButton>
+                            </Track>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="ModernTrayScrollViewerStyle" TargetType="ScrollViewer">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ScrollViewer">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <ScrollContentPresenter Grid.Column="0"
+                                                    CanContentScroll="{TemplateBinding CanContentScroll}"/>
+                            <ScrollBar x:Name="PART_VerticalScrollBar"
+                                       Grid.Column="1"
+                                       Style="{StaticResource SlimVerticalScrollBarStyle}"
+                                       Orientation="Vertical"
+                                       Value="{TemplateBinding VerticalOffset}"
+                                       Maximum="{TemplateBinding ScrollableHeight}"
+                                       ViewportSize="{TemplateBinding ViewportHeight}"
+                                       Visibility="{TemplateBinding ComputedVerticalScrollBarVisibility}"/>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Subtle Danger Button (Delete) -->
+        <Style x:Key="DangerGhostButtonStyle" TargetType="Button" BasedOn="{StaticResource SecondaryDockButtonStyle}">
+            <Setter Property="Foreground" Value="#FFFF8A80"/>
+            <Setter Property="Background" Value="#14E53935"/>
+            <Setter Property="BorderBrush" Value="#30E53935"/>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#34E53935"/>
+                    <Setter Property="BorderBrush" Value="#88E53935"/>
+                    <Setter Property="Foreground" Value="#FFFFFFFF"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+    </Window.Resources>
+
+    <Border Margin="10"
             Background="{StaticResource GlassDockBackgroundBrush}"
             BorderBrush="{StaticResource GlassRimBorderBrush}"
             BorderThickness="1"
-            CornerRadius="14">
+            CornerRadius="16">
         <Border.Effect>
-            <DropShadowEffect BlurRadius="22" ShadowDepth="4" Opacity="0.58" Color="#000000"/>
+            <DropShadowEffect BlurRadius="26" ShadowDepth="6" Opacity="0.62" Color="#000000"/>
         </Border.Effect>
 
         <Grid>
             <Grid.RowDefinitions>
-                <RowDefinition Height="38"/>
-                <RowDefinition Height="38"/>
+                <RowDefinition Height="46"/>
+                <RowDefinition Height="44"/>
                 <RowDefinition Height="*"/>
-                <RowDefinition Height="26"/>
+                <RowDefinition Height="30"/>
             </Grid.RowDefinitions>
 
-            <!-- Compact Draggable Header -->
+            <!-- Modern Draggable Header -->
             <Border Grid.Row="0"
-                    Background="#22FFFFFF"
-                    CornerRadius="11,11,0,0"
-                    Padding="10,0"
+                    Background="#16FFFFFF"
+                    BorderBrush="#16FFFFFF"
+                    BorderThickness="0,0,0,1"
+                    CornerRadius="15,15,0,0"
+                    Padding="14,0"
                     MouseLeftButtonDown="OnHeaderMouseLeftButtonDown"
                     Cursor="SizeAll"
-                    ToolTip="Arrastra para mover la ventanita">
+                    ToolTip="Arrastra para mover la bandeja">
                 <DockPanel LastChildFill="False">
                     <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Border Width="8" Height="8" CornerRadius="4"
-                                Background="{StaticResource AccentBrush}"
-                                Margin="0,0,7,0"/>
+                        <!-- Mini Brand Emblem -->
+                        <Border Width="24" Height="24"
+                                CornerRadius="7"
+                                Background="{StaticResource AccentGradientBrush}"
+                                Margin="0,0,9,0">
+                            <Path Data="M3,6 L3,3 L6,3 M10,3 L13,3 L13,6 M13,10 L13,13 L10,13 M6,13 L3,13 L3,10"
+                                  Stroke="White"
+                                  StrokeThickness="1.7"
+                                  StrokeStartLineCap="Round"
+                                  StrokeEndLineCap="Round"
+                                  Width="16" Height="16"
+                                  HorizontalAlignment="Center"
+                                  VerticalAlignment="Center"/>
+                        </Border>
+
                         <TextBlock Text="ClipPress"
                                    Foreground="{StaticResource TextPrimaryBrush}"
-                                   FontFamily="Segoe UI"
-                                   FontSize="12.5"
+                                   FontFamily="Segoe UI Variable Display, Segoe UI"
+                                   FontSize="13.5"
                                    FontWeight="SemiBold"
                                    VerticalAlignment="Center"/>
-                        <Border Background="#28FFFFFF"
-                                CornerRadius="8"
-                                Padding="6,1"
-                                Margin="8,0,0,0"
+
+                        <Border Background="#1EFFFFFF"
+                                BorderBrush="#1FFFFFFF"
+                                BorderThickness="1"
+                                CornerRadius="10"
+                                Padding="8,2"
+                                Margin="10,0,0,0"
                                 VerticalAlignment="Center">
                             <TextBlock x:Name="CountBadgeText"
                                        Text="0"
-                                       Foreground="{StaticResource TextMutedBrush}"
-                                       FontFamily="Segoe UI"
+                                       Foreground="#FFD4DCEB"
+                                       FontFamily="Segoe UI Variable Text, Segoe UI"
                                        FontSize="10.5"
-                                       FontWeight="Medium"/>
+                                       FontWeight="SemiBold"/>
                         </Border>
                     </StackPanel>
 
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                         <Button x:Name="NewCaptureButton"
                                 Style="{StaticResource PrimaryDockButtonStyle}"
-                                Content="+ Capturar"
                                 FontSize="11.5"
-                                Padding="9,3.5"
-                                Margin="0,0,6,0"
+                                Padding="11,5"
+                                Margin="0,0,7,0"
                                 Click="OnNewCaptureClick"
-                                ToolTip="Nueva captura (Impr Pant)"/>
+                                ToolTip="Nueva captura (Impr Pant)">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Path Data="M6,1 L6,11 M1,6 L11,6"
+                                      Stroke="White"
+                                      StrokeThickness="1.8"
+                                      StrokeStartLineCap="Round"
+                                      StrokeEndLineCap="Round"
+                                      Width="12" Height="12"
+                                      Margin="0,0,6,0"
+                                      VerticalAlignment="Center"/>
+                                <TextBlock Text="Capturar" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
 
                         <Button Style="{StaticResource SecondaryDockButtonStyle}"
                                 Content="Cerrar"
-                                FontSize="11"
-                                Padding="9,3.5"
+                                FontSize="11.5"
+                                Padding="11,5"
                                 Click="OnHideClick"
                                 ToolTip="Cerrar bandeja (Esc)"/>
                     </StackPanel>
                 </DockPanel>
             </Border>
 
-            <!-- Compact Action Bar -->
+            <!-- Modern Segmented Action Bar -->
             <Border Grid.Row="1"
-                    BorderBrush="#1AFFFFFF"
+                    Background="#0BFFFFFF"
+                    BorderBrush="#14FFFFFF"
                     BorderThickness="0,0,0,1"
-                    Padding="8,0">
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Left">
-                    <Button x:Name="CopyButton"
-                            Style="{StaticResource PrimaryDockButtonStyle}"
-                            Content="Copiar"
-                            FontSize="11.5"
-                            Padding="10,4"
-                            Margin="0,0,5,0"
-                            IsEnabled="False"
-                            Click="OnCopySelectedClick"
-                            ToolTip="Copiar (Ctrl+C): imagen para Word y archivo(s) .png para carpetas o Drive"/>
+                    Padding="12,0">
+                <DockPanel LastChildFill="False">
+                    <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="CopyButton"
+                                Style="{StaticResource PrimaryDockButtonStyle}"
+                                Content="Copiar"
+                                FontSize="11.5"
+                                Padding="12,5"
+                                Margin="0,0,6,0"
+                                IsEnabled="False"
+                                Click="OnCopySelectedClick"
+                                ToolTip="Copiar (Ctrl+C): imagen para Word y archivo(s) .png para carpetas o Drive"/>
 
-                    <Button x:Name="EditButton"
-                            Style="{StaticResource SecondaryDockButtonStyle}"
-                            Content="Editar"
-                            FontSize="11.5"
-                            Padding="9,4"
-                            Margin="0,0,5,0"
-                            IsEnabled="False"
-                            Click="OnEditSelectedClick"
-                            ToolTip="Editar anotaciones (Doble clic / Enter)"/>
+                        <Button x:Name="EditButton"
+                                Style="{StaticResource SecondaryDockButtonStyle}"
+                                Content="Editar"
+                                FontSize="11.5"
+                                Padding="11,5"
+                                Margin="0,0,6,0"
+                                IsEnabled="False"
+                                Click="OnEditSelectedClick"
+                                ToolTip="Abrir en Editor Studio (Doble clic o Enter)"/>
 
-                    <Button x:Name="SelectAllButton"
-                            Style="{StaticResource SecondaryDockButtonStyle}"
-                            Content="Todo"
-                            FontSize="11.5"
-                            Padding="8,4"
-                            Margin="0,0,5,0"
-                            Click="OnSelectAllClick"
-                            ToolTip="Seleccionar o deseleccionar todo (Ctrl+A)"/>
+                        <Button x:Name="OpenFolderButton"
+                                Style="{StaticResource SecondaryDockButtonStyle}"
+                                Content="Carpeta"
+                                FontSize="11.5"
+                                Padding="11,5"
+                                Click="OnOpenFolderClick"
+                                ToolTip="Abrir carpeta del día en el Explorador"/>
+                    </StackPanel>
 
-                    <Button x:Name="DeleteButton"
-                            Style="{StaticResource SecondaryDockButtonStyle}"
-                            Content="Borrar"
-                            FontSize="11.5"
-                            Padding="8,4"
-                            IsEnabled="False"
-                            Click="OnDeleteSelectedClick"
-                            ToolTip="Eliminar seleccionadas (Supr)"/>
-                </StackPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="SelectAllButton"
+                                Style="{StaticResource SecondaryDockButtonStyle}"
+                                Content="Todo"
+                                FontSize="11.5"
+                                Padding="10,5"
+                                Margin="0,0,6,0"
+                                Click="OnSelectAllClick"
+                                ToolTip="Seleccionar o deseleccionar todo (Ctrl+A)"/>
+
+                        <Button x:Name="DeleteButton"
+                                Style="{StaticResource DangerGhostButtonStyle}"
+                                Content="Borrar"
+                                FontSize="11.5"
+                                Padding="10,5"
+                                IsEnabled="False"
+                                Click="OnDeleteSelectedClick"
+                                ToolTip="Eliminar seleccionadas (Supr)"/>
+                    </StackPanel>
+                </DockPanel>
             </Border>
 
-            <!-- Compact Vertical 2-Column Captures Grid -->
-            <Grid Grid.Row="2" Margin="6,6,4,4">
+            <!-- Modern 3x3 Captures Grid -->
+            <Grid Grid.Row="2" Margin="10,8,8,6">
                 <ScrollViewer x:Name="ThumbScrollViewer"
+                              Style="{StaticResource ModernTrayScrollViewerStyle}"
                               HorizontalScrollBarVisibility="Disabled"
-                              VerticalScrollBarVisibility="Auto">
-                    <WrapPanel x:Name="CapturesGridPanel"
-                               Orientation="Horizontal"
-                               HorizontalAlignment="Left"/>
+                              VerticalScrollBarVisibility="Auto"
+                              CanContentScroll="False">
+                    <UniformGrid x:Name="CapturesGridPanel"
+                                 Columns="3"
+                                 VerticalAlignment="Top"
+                                 HorizontalAlignment="Stretch"/>
                 </ScrollViewer>
 
                 <!-- Empty State -->
                 <StackPanel x:Name="EmptyStatePanel"
                             HorizontalAlignment="Center"
                             VerticalAlignment="Center"
-                            Margin="16"
+                            Margin="24"
                             Visibility="Collapsed">
+                    <Border Width="44" Height="44"
+                            CornerRadius="12"
+                            Background="#18FFFFFF"
+                            BorderBrush="#24FFFFFF"
+                            BorderThickness="1"
+                            Margin="0,0,0,12"
+                            HorizontalAlignment="Center">
+                        <Path Data="M4,8 L4,4 L8,4 M14,4 L18,4 L18,8 M18,14 L18,18 L14,18 M8,18 L4,18 L4,14 M11,8 A3,3 0 1,1 10.99,8 Z"
+                              Stroke="#FF95A0B3"
+                              StrokeThickness="1.7"
+                              StrokeStartLineCap="Round"
+                              StrokeEndLineCap="Round"
+                              Width="22" Height="22"
+                              HorizontalAlignment="Center"
+                              VerticalAlignment="Center"/>
+                    </Border>
                     <TextBlock Text="Sin capturas aún"
                                Foreground="{StaticResource TextPrimaryBrush}"
-                               FontFamily="Segoe UI"
-                               FontSize="13"
+                               FontFamily="Segoe UI Variable Display, Segoe UI"
+                               FontSize="14"
                                FontWeight="SemiBold"
                                HorizontalAlignment="Center"/>
                     <TextBlock x:Name="EmptyStateHintText"
                                Text="Pulsa + Capturar, acerca el mouse arriba o presiona Impr Pant."
                                Foreground="{StaticResource TextMutedBrush}"
-                               FontFamily="Segoe UI"
-                               FontSize="11.5"
+                               FontFamily="Segoe UI Variable Text, Segoe UI"
+                               FontSize="12"
                                TextWrapping="Wrap"
                                TextAlignment="Center"
-                               Margin="0,5,0,0"
+                               Margin="0,6,0,0"
                                HorizontalAlignment="Center"/>
                 </StackPanel>
             </Grid>
 
-            <!-- Compact Status Line -->
+            <!-- Modern Status Bar -->
             <Border Grid.Row="3"
-                    Background="#40000000"
-                    CornerRadius="0,0,11,11"
-                    Padding="10,0">
-                <TextBlock x:Name="FeedbackStatusText"
-                           Text="Doble clic: editar  •  Checkbox: grupo  •  Ctrl+C: copiar"
-                           Foreground="{StaticResource TextMutedBrush}"
-                           FontFamily="Segoe UI"
-                           FontSize="10.5"
-                           VerticalAlignment="Center"
-                           TextTrimming="CharacterEllipsis"/>
+                    Background="#36000000"
+                    BorderBrush="#12FFFFFF"
+                    BorderThickness="0,1,0,0"
+                    CornerRadius="0,0,15,15"
+                    Padding="14,0">
+                <DockPanel LastChildFill="True">
+                    <TextBlock DockPanel.Dock="Right"
+                               Text="3×3  •  Doble clic: editar"
+                               Foreground="#FF6E7A90"
+                               FontFamily="Segoe UI Variable Text, Segoe UI"
+                               FontSize="10.5"
+                               VerticalAlignment="Center"
+                               Margin="10,0,0,0"/>
+                    <TextBlock x:Name="FeedbackStatusText"
+                               Text="Clic: seleccionar  •  Hover: Copiar / Editar  •  Ctrl+C: copiar"
+                               Foreground="{StaticResource TextMutedBrush}"
+                               FontFamily="Segoe UI Variable Text, Segoe UI"
+                               FontSize="10.5"
+                               VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis"/>
+                </DockPanel>
             </Border>
         </Grid>
     </Border>
