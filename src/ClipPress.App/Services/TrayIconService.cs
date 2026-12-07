@@ -2,6 +2,7 @@ using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
+using ClipPress.Core.Models;
 using ClipPress.Infrastructure.Win32;
 
 namespace ClipPress.App.Services;
@@ -17,6 +18,7 @@ public sealed class TrayIconService : IDisposable
     private readonly ToolStripMenuItem _editLastItem;
     private readonly ToolStripMenuItem _historyItem;
     private readonly ToolStripMenuItem _toggleTopDockItem;
+    private readonly ToolStripMenuItem _checkUpdatesItem;
     private bool _disposed;
 
     public event EventHandler? CaptureRequested;
@@ -25,6 +27,7 @@ public sealed class TrayIconService : IDisposable
     public event EventHandler? OpenFolderRequested;
     public event EventHandler? ConfigureStorageRequested;
     public event EventHandler? ConfigureShortcutRequested;
+    public event EventHandler? CheckUpdatesRequested;
     public event EventHandler<bool>? TopDockVisibilityChanged;
     public event EventHandler? ExitRequested;
 
@@ -58,6 +61,9 @@ public sealed class TrayIconService : IDisposable
         _toggleTopDockItem.CheckedChanged += (_, _) =>
             TopDockVisibilityChanged?.Invoke(this, _toggleTopDockItem.Checked);
 
+        _checkUpdatesItem = new ToolStripMenuItem("Buscar actualizaciones...");
+        _checkUpdatesItem.Click += (_, _) => CheckUpdatesRequested?.Invoke(this, EventArgs.Empty);
+
         var exitItem = new ToolStripMenuItem("Salir de ClipPress");
         exitItem.Click += (_, _) => ExitRequested?.Invoke(this, EventArgs.Empty);
 
@@ -70,6 +76,7 @@ public sealed class TrayIconService : IDisposable
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(shortcutItem);
         menu.Items.Add(_toggleTopDockItem);
+        menu.Items.Add(_checkUpdatesItem);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(exitItem);
 
@@ -96,6 +103,13 @@ public sealed class TrayIconService : IDisposable
         {
             _toggleTopDockItem.Checked = visible;
         }
+    }
+
+    public void SetUpdateStatus(AppUpdateInfo? updateInfo)
+    {
+        _checkUpdatesItem.Text = updateInfo is not null && updateInfo.IsUpdateAvailable
+            ? $"Actualizar a v{updateInfo.LatestVersion}..."
+            : "Buscar actualizaciones...";
     }
 
     public void ShowNotification(string title, string message, int timeoutMs = 2200)

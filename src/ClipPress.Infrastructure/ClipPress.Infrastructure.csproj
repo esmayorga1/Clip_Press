@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\ClipPress.Core\ClipPress.Core.csproj" />
+    <InternalsVisibleTo Include="ClipPress.Core.Tests" />
   </ItemGroup>
 
   <PropertyGroup>

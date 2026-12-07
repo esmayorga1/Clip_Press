@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
+using ClipPress.Core.Models;
 using ClipPress.Core.Services;
 using ClipPress.Infrastructure.Win32;
 using Microsoft.Win32;
@@ -31,6 +32,7 @@ public partial class TopDockWindow : Window
     public event EventHandler? HistoryClicked;
     public event EventHandler? ConfigureShortcutRequested;
     public event EventHandler? ConfigureStorageRequested;
+    public event EventHandler? CheckUpdatesRequested;
     public event EventHandler? HideDockRequested;
     public event EventHandler? ExitRequested;
 
@@ -54,6 +56,20 @@ public partial class TopDockWindow : Window
     {
         CaptureButton.ToolTip = $"Capturar ventana o región ({captureShortcut})";
         HistoryButton.ToolTip = $"Abrir bandeja inferior de capturas ({historyShortcut})";
+    }
+
+    public void SetUpdateStatus(AppUpdateInfo? updateInfo)
+    {
+        if (updateInfo is not null && updateInfo.IsUpdateAvailable)
+        {
+            UpdateMenuItem.Header = $"Actualizar a v{updateInfo.LatestVersion}...";
+            TopUpdateDot.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            UpdateMenuItem.Header = "Buscar actualizaciones...";
+            TopUpdateDot.Visibility = Visibility.Collapsed;
+        }
     }
 
     public void SuppressWhileCapturing(bool suppress)
@@ -263,6 +279,11 @@ public partial class TopDockWindow : Window
     private void OnConfigureStorageMenuClick(object sender, RoutedEventArgs e)
     {
         ConfigureStorageRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void OnCheckUpdatesMenuClick(object sender, RoutedEventArgs e)
+    {
+        CheckUpdatesRequested?.Invoke(this, EventArgs.Empty);
     }
 
     private void OnHideDockMenuClick(object sender, RoutedEventArgs e)

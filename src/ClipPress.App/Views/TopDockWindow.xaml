@@ -155,6 +155,7 @@
                     <MenuItem Header="Abrir bandeja inferior" Click="OnHistoryMenuClick"/>
                     <MenuItem Header="Configurar atajo de captura..." Click="OnConfigureShortcutMenuClick"/>
                     <MenuItem Header="Cambiar carpeta de guardado..." Click="OnConfigureStorageMenuClick"/>
+                    <MenuItem x:Name="UpdateMenuItem" Header="Buscar actualizaciones..." Click="OnCheckUpdatesMenuClick"/>
                     <Separator/>
                     <MenuItem Header="Ocultar barra superior" Click="OnHideDockMenuClick"/>
                     <MenuItem Header="Salir de ClipPress" Click="OnExitMenuClick"/>
@@ -197,6 +198,13 @@
                               Stretch="Uniform"
                               Margin="0,0,6,0"/>
                         <TextBlock Text="Bandeja" VerticalAlignment="Center"/>
+                        <Ellipse x:Name="TopUpdateDot"
+                                 Width="6.5"
+                                 Height="6.5"
+                                 Fill="#FF4ADE80"
+                                 Margin="5,0,0,0"
+                                 VerticalAlignment="Center"
+                                 Visibility="Collapsed"/>
                     </StackPanel>
                 </Button>
 

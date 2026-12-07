@@ -72,6 +72,7 @@ public partial class HistoryDockWindow : Window
     public event EventHandler? CaptureRequested;
     public event EventHandler<CaptureItem>? EditCaptureRequested;
     public event EventHandler? ConfigureStorageRequested;
+    public event EventHandler? CheckUpdatesRequested;
 
     public HistoryDockWindow(ICaptureRepository repository, SmartClipboardService clipboardService)
     {
@@ -119,6 +120,24 @@ public partial class HistoryDockWindow : Window
 
         NewCaptureButton.ToolTip = $"Nueva captura ({captureShortcut})";
         EmptyStateHintText.Text = $"Pulsa + Capturar, acerca el mouse arriba o presiona {captureShortcut}.";
+    }
+
+    public void SetUpdateStatus(AppUpdateInfo? updateInfo, string currentVersion)
+    {
+        if (updateInfo is not null && updateInfo.IsUpdateAvailable)
+        {
+            UpdateButton.Style = (Style)FindResource("UpdateReadyButtonStyle");
+            UpdateButtonText.Text = $"v{updateInfo.LatestVersion}";
+            UpdateBadgeDot.Visibility = Visibility.Visible;
+            UpdateButton.ToolTip = $"Nueva versión disponible (v{updateInfo.LatestVersion}). Haz clic para actualizar automáticamente.";
+        }
+        else
+        {
+            UpdateButton.Style = (Style)FindResource("SecondaryDockButtonStyle");
+            UpdateButtonText.Text = "Actualizar";
+            UpdateBadgeDot.Visibility = Visibility.Collapsed;
+            UpdateButton.ToolTip = $"Buscar e instalar actualizaciones (versión instalada: v{currentVersion})";
+        }
     }
 
     public async Task ShowAndRefreshAsync(string? highlightCaptureId = null, string? feedbackMessage = null)
@@ -845,6 +864,9 @@ public partial class HistoryDockWindow : Window
 
     private void OnChangeFolderClick(object sender, RoutedEventArgs e) =>
         ConfigureStorageRequested?.Invoke(this, EventArgs.Empty);
+
+    private void OnCheckUpdatesClick(object sender, RoutedEventArgs e) =>
+        CheckUpdatesRequested?.Invoke(this, EventArgs.Empty);
 
     private async void OnDeleteSelectedClick(object sender, RoutedEventArgs e) => await DeleteSelectedAsync();
 

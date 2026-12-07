@@ -40,7 +40,7 @@ public sealed class McpServerTests : IDisposable
         Assert.Equal("2.0", root.GetProperty("jsonrpc").GetString());
         Assert.Equal(1, root.GetProperty("id").GetInt32());
         Assert.Equal("clippress", root.GetProperty("result").GetProperty("serverInfo").GetProperty("name").GetString());
-        Assert.Equal("1.3.0", root.GetProperty("result").GetProperty("serverInfo").GetProperty("version").GetString());
+        Assert.Equal("1.4.0", root.GetProperty("result").GetProperty("serverInfo").GetProperty("version").GetString());
 
         // Notifications (no id) must produce null (no output written)
         string? notifResp = await _server.HandleMessageAsync(
