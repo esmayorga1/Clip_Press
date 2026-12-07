@@ -102,6 +102,20 @@
                 </Trigger>
             </Style.Triggers>
         </Style>
+
+        <!-- Highlighted Update Available Button -->
+        <Style x:Key="UpdateReadyButtonStyle" TargetType="Button" BasedOn="{StaticResource SecondaryDockButtonStyle}">
+            <Setter Property="Foreground" Value="#FFA7F3D0"/>
+            <Setter Property="Background" Value="#244ADE80"/>
+            <Setter Property="BorderBrush" Value="#664ADE80"/>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#3D4ADE80"/>
+                    <Setter Property="BorderBrush" Value="#AA4ADE80"/>
+                    <Setter Property="Foreground" Value="#FFFFFFFF"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
     </Window.Resources>
 
     <Border Margin="10"
@@ -172,6 +186,34 @@
                     </StackPanel>
 
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="UpdateButton"
+                                Style="{StaticResource SecondaryDockButtonStyle}"
+                                FontSize="11.5"
+                                Padding="10,5"
+                                Margin="0,0,7,0"
+                                Click="OnCheckUpdatesClick"
+                                ToolTip="Buscar e instalar actualizaciones de ClipPress">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Path Data="M2.2,6 A4,4 0 0 1 9.5,3.8 M9.8,1.6 V4.1 H7.3 M9.8,6 A4,4 0 0 1 2.5,8.2 M2.2,10.4 V7.9 H4.7"
+                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                      StrokeThickness="1.45"
+                                      StrokeStartLineCap="Round"
+                                      StrokeEndLineCap="Round"
+                                      StrokeLineJoin="Round"
+                                      Width="12" Height="12"
+                                      Margin="0,0,5,0"
+                                      VerticalAlignment="Center"/>
+                                <TextBlock x:Name="UpdateButtonText" Text="Actualizar" VerticalAlignment="Center"/>
+                                <Ellipse x:Name="UpdateBadgeDot"
+                                         Width="6.5"
+                                         Height="6.5"
+                                         Fill="#FF4ADE80"
+                                         Margin="6,0,0,0"
+                                         VerticalAlignment="Center"
+                                         Visibility="Collapsed"/>
+                            </StackPanel>
+                        </Button>
+
                         <Button x:Name="NewCaptureButton"
                                 Style="{StaticResource PrimaryDockButtonStyle}"
                                 FontSize="11.5"

@@ -2,6 +2,17 @@
 
 Todos los cambios relevantes de **ClipPress** se documentan en este archivo siguiendo [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y [Semantic Versioning](https://semver.org/).
 
+## [1.4.0] - 2026-12-07
+
+### Added
+- **Actualización Automática desde la App (GitHub Releases)**:
+  - Modelos de dominio y comparador SemVer puro en `ClipPress.Core` (`AppUpdateInfo`, `UpdateCheckResult`, `UpdateApplyResult`, `UpdateVersionComparer` con selección inteligente de paquete Windows x64, validación de hosts HTTPS de GitHub y parser SHA-256).
+  - `GitHubAppUpdateService` en `ClipPress.Infrastructure`: consulta `/repos/esmayorga1/Clip_Press/releases/latest`, descarga el paquete ZIP con progreso en tiempo real, valida firma SHA-256, protege contra Zip Slip y lanza un actualizador atómico con respaldo/rollback automático y reinicio (`--updated-from`).
+  - `UpdateWindow`: diálogo Fluent oscuro para ver versión instalada vs disponible, notas del release, barra de progreso y botón **Actualizar ahora**.
+  - Botón **Actualizar** visible en el encabezado de la Bandeja 3×3 (`HistoryDockWindow`) + accesos en el menú del ícono del sistema (`TrayIconService`) y menú contextual de la barra superior (`TopDockWindow`), con indicador visual verde y comprobación silenciosa al iniciar.
+  - Instalador en Windows (`scripts/install-clippress.ps1`), empaquetador de releases (`scripts/build-release.ps1`) y workflow automático `.github/workflows/release.yml` para publicar `ClipPress-vX.Y.Z-win-x64.zip` + `.sha256` al crear cada tag `v*`.
+  - Suite de pruebas unitarias en `AppUpdateTests`.
+
 ## [1.3.0] - 2026-12-06
 
 ### Added

@@ -1,0 +1,70 @@
+name: Build and Publish ClipPress Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Version tag (e.g. v1.4.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 6 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '6.0.x'
+
+      - name: Resolve release version
+        id: meta
+        shell: pwsh
+        run: |
+          if ("${{ github.event_name }}" -eq "workflow_dispatch") {
+            $tag = "${{ inputs.tag }}".Trim()
+          } else {
+            $tag = "${{ github.ref_name }}".Trim()
+          }
+          if (-not $tag.StartsWith('v')) { $tag = "v$tag" }
+          $version = $tag.TrimStart('v', 'V')
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Build, test, and package Windows x64 ZIP + SHA256
+        shell: pwsh
+        run: |
+          .\scripts\build-release.ps1 -Version "${{ steps.meta.outputs.version }}" -OutputDir "artifacts"
+
+      - name: Publish GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "${{ steps.meta.outputs.tag }}"
+          $version = "${{ steps.meta.outputs.version }}"
+          $zipFile = "artifacts\ClipPress-v$version-win-x64.zip"
+          $shaFile = "$zipFile.sha256"
+
+          $exists = $false
+          try {
+            gh release view $tag | Out-Null
+            if ($LASTEXITCODE -eq 0) { $exists = $true }
+          } catch { }
+
+          if ($exists) {
+            gh release upload $tag $zipFile $shaFile --clobber
+          } else {
+            gh release create $tag $zipFile $shaFile `
+              --title "ClipPress $tag" `
+              --generate-notes
+          }

@@ -14,6 +14,7 @@ using ClipPress.Infrastructure.Clipboard;
 using ClipPress.Infrastructure.Ipc;
 using ClipPress.Infrastructure.Rendering;
 using ClipPress.Infrastructure.Storage;
+using ClipPress.Infrastructure.Updates;
 using ClipPress.Infrastructure.Win32;
 
 namespace ClipPress.App;
@@ -40,9 +41,13 @@ public partial class App : Application
     private TopDockWindow? _topDockWindow;
     private HistoryDockWindow? _historyDockWindow;
     private ClipPressIpcServer? _ipcServer;
+    private GitHubAppUpdateService? _updateService;
+    private AppUpdateInfo? _cachedUpdateInfo;
+    private CancellationTokenSource? _backgroundUpdateCts;
     private bool _isCapturing;
     private bool _isConfiguringShortcut;
     private bool _isConfiguringStorage;
+    private bool _isCheckingUpdates;
     private bool _isExiting;
 
     protected override void OnStartup(StartupEventArgs e)
@@ -84,8 +89,11 @@ public partial class App : Application
         _trayIconService = new TrayIconService();
         _topDockWindow = new TopDockWindow();
         _historyDockWindow = new HistoryDockWindow(_captureRepository, _clipboardService);
+        _updateService = new GitHubAppUpdateService();
+        _backgroundUpdateCts = new CancellationTokenSource();
 
         RefreshShortcutLabelsInUi();
+        ApplyUpdateStatusToUi(null);
 
         _hotkeyService.CaptureRequested += (_, _) => _ = HandleCaptureRequestedAsync();
         _hotkeyService.HistoryRequested += (_, _) => _ = HandleHistoryRequestedAsync();
@@ -94,6 +102,7 @@ public partial class App : Application
         _topDockWindow.HistoryClicked += (_, _) => _ = HandleHistoryRequestedAsync();
         _topDockWindow.ConfigureShortcutRequested += (_, _) => HandleConfigureShortcut();
         _topDockWindow.ConfigureStorageRequested += (_, _) => _ = HandleConfigureStorageFolderAsync();
+        _topDockWindow.CheckUpdatesRequested += (_, _) => _ = HandleCheckUpdatesAsync();
         _topDockWindow.HideDockRequested += (_, _) => SetTopDockVisibility(false);
         _topDockWindow.ExitRequested += (_, _) => Shutdown(0);
 
@@ -103,18 +112,28 @@ public partial class App : Application
         _trayIconService.OpenFolderRequested += (_, _) => _ = HandleOpenCapturesFolderAsync();
         _trayIconService.ConfigureStorageRequested += (_, _) => _ = HandleConfigureStorageFolderAsync();
         _trayIconService.ConfigureShortcutRequested += (_, _) => HandleConfigureShortcut();
+        _trayIconService.CheckUpdatesRequested += (_, _) => _ = HandleCheckUpdatesAsync();
         _trayIconService.TopDockVisibilityChanged += (_, visible) => SetTopDockVisibility(visible);
         _trayIconService.ExitRequested += (_, _) => Shutdown(0);
 
         _historyDockWindow.CaptureRequested += (_, _) => _ = HandleCaptureRequestedAsync();
         _historyDockWindow.EditCaptureRequested += (_, item) => OpenEditorForCapture(item);
         _historyDockWindow.ConfigureStorageRequested += (_, _) => _ = HandleConfigureStorageFolderAsync();
+        _historyDockWindow.CheckUpdatesRequested += (_, _) => _ = HandleCheckUpdatesAsync();
 
         _topDockWindow.Show();
         _ipcServer = new ClipPressIpcServer(HandleIpcRequestAsync);
         _ipcServer.Start();
 
-        if (!string.IsNullOrWhiteSpace(storageWarning))
+        string? updatedFromVersion = TryGetUpdatedFromArg(e.Args);
+        if (!string.IsNullOrWhiteSpace(updatedFromVersion))
+        {
+            _trayIconService.ShowNotification(
+                "ClipPress actualizado",
+                $"Actualizado automáticamente de v{updatedFromVersion} a v{_updateService.CurrentVersion}.",
+                timeoutMs: 4200);
+        }
+        else if (!string.IsNullOrWhiteSpace(storageWarning))
         {
             _trayIconService.ShowNotification("Carpeta de destino no disponible", storageWarning);
         }
@@ -129,6 +148,8 @@ public partial class App : Application
         {
             _ = _historyDockWindow.ShowAndRefreshAsync();
         }
+
+        _ = CheckForUpdatesInBackgroundAsync(_backgroundUpdateCts.Token);
     }
 
     private void SetTopDockVisibility(bool visible)
@@ -260,6 +281,122 @@ public partial class App : Application
                 await _historyDockWindow.RefreshCapturesAsync();
             }
         }
+    }
+
+    private void ApplyUpdateStatusToUi(AppUpdateInfo? updateInfo)
+    {
+        string currentVersion = _updateService?.CurrentVersion ?? "1.4.0";
+        _historyDockWindow?.SetUpdateStatus(updateInfo, currentVersion);
+        _topDockWindow?.SetUpdateStatus(updateInfo);
+        _trayIconService?.SetUpdateStatus(updateInfo);
+    }
+
+    private async Task CheckForUpdatesInBackgroundAsync(CancellationToken cancellationToken)
+    {
+        if (_updateService is null)
+        {
+            return;
+        }
+
+        try
+        {
+            // Non-intrusive startup check a few seconds after launch.
+            await Task.Delay(TimeSpan.FromSeconds(5), cancellationToken);
+            UpdateCheckResult result = await _updateService.CheckForUpdatesAsync(cancellationToken);
+            if (!result.Success || result.UpdateInfo is null || _isExiting)
+            {
+                return;
+            }
+
+            await Dispatcher.InvokeAsync(() =>
+            {
+                if (_isExiting)
+                {
+                    return;
+                }
+
+                _cachedUpdateInfo = result.UpdateInfo;
+                ApplyUpdateStatusToUi(result.UpdateInfo);
+
+                if (result.UpdateInfo.IsUpdateAvailable)
+                {
+                    _trayIconService?.ShowNotification(
+                        $"Actualización disponible (v{result.UpdateInfo.LatestVersion})",
+                        "Haz clic en «Actualizar» en la bandeja o en el menú del ícono para instalarla automáticamente.",
+                        timeoutMs: 4200);
+                }
+            });
+        }
+        catch
+        {
+            // Stay completely silent on offline/background check errors.
+        }
+    }
+
+    private async Task HandleCheckUpdatesAsync()
+    {
+        if (_isCheckingUpdates || _updateService is null)
+        {
+            return;
+        }
+
+        _isCheckingUpdates = true;
+        bool historyWasVisible = _historyDockWindow?.IsVisible == true;
+        bool shouldExitForUpdate = false;
+
+        try
+        {
+            if (historyWasVisible)
+            {
+                _historyDockWindow?.Hide();
+            }
+
+            var dialog = new UpdateWindow(_updateService, _cachedUpdateInfo);
+            dialog.ShowDialog();
+
+            if (dialog.LatestCheckedInfo is not null)
+            {
+                _cachedUpdateInfo = dialog.LatestCheckedInfo;
+                ApplyUpdateStatusToUi(_cachedUpdateInfo);
+            }
+
+            shouldExitForUpdate = dialog.UpdateLaunched;
+        }
+        catch (Exception ex)
+        {
+            _trayIconService?.ShowNotification(
+                "Error al comprobar actualizaciones",
+                ex.Message);
+        }
+        finally
+        {
+            _isCheckingUpdates = false;
+        }
+
+        if (shouldExitForUpdate)
+        {
+            Shutdown(0);
+            return;
+        }
+
+        if (historyWasVisible && _historyDockWindow is not null && !_isExiting)
+        {
+            await _historyDockWindow.ShowAndRefreshAsync();
+        }
+    }
+
+    private static string? TryGetUpdatedFromArg(string[] args)
+    {
+        for (int i = 0; i < args.Length - 1; i++)
+        {
+            if (string.Equals(args[i], "--updated-from", StringComparison.OrdinalIgnoreCase)
+                && !string.IsNullOrWhiteSpace(args[i + 1]))
+            {
+                return args[i + 1].Trim().TrimStart('v', 'V');
+            }
+        }
+
+        return null;
     }
 
     private async Task HandleCaptureRequestedAsync()
@@ -517,6 +654,16 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         _isExiting = true;
+        try
+        {
+            _backgroundUpdateCts?.Cancel();
+        }
+        catch
+        {
+            // Ignore cancellation race on exit.
+        }
+        _backgroundUpdateCts?.Dispose();
+        _updateService?.Dispose();
         _ipcServer?.Dispose();
         _historyDockWindow?.Close();
         _topDockWindow?.Close();

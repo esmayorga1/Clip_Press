@@ -70,3 +70,22 @@ public interface IAnnotationRenderer
     byte[] RenderToPng(string originalImagePath, AnnotationDocument document);
     byte[] CreateThumbnailPng(byte[] sourcePngBytes, int maxWidth = 320, int maxHeight = 200);
 }
+
+/// <summary>
+/// Checks for newer releases and orchestrates automatic download, integrity verification,
+/// and installation of ClipPress updates.
+/// </summary>
+public interface IAppUpdateService
+{
+    string CurrentVersion { get; }
+    string RepositoryOwner { get; }
+    string RepositoryName { get; }
+    string InstallDirectory { get; }
+
+    Task<UpdateCheckResult> CheckForUpdatesAsync(CancellationToken cancellationToken = default);
+
+    Task<UpdateApplyResult> DownloadAndLaunchUpdateAsync(
+        AppUpdateInfo updateInfo,
+        IProgress<UpdateDownloadProgress>? progress = null,
+        CancellationToken cancellationToken = default);
+}
