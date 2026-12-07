@@ -1,6 +1,6 @@
-# ClipPress v1.1.0
+# ClipPress v1.2.0
 
-Aplicación nativa de escritorio para Windows (C# / .NET 6 WPF) enfocada **exclusivamente en la captura de pantallas**, edición vectorial no destructiva, portapapeles inteligente dual y **control universal por agentes de IA (MCP + CLI JSON + Skill)**.
+Aplicación nativa de escritorio para Windows (C# / .NET 6 WPF) enfocada **exclusivamente en la captura de pantallas**, edición vectorial no destructiva, clasificación automática por día, portapapeles inteligente dual y **control universal por agentes de IA (MCP + CLI JSON + Skill)**.
 
 ## Características v1.0.0
 
@@ -56,7 +56,7 @@ dotnet publish src/ClipPress.App/ClipPress.App.csproj -c Release -r win-x64 --se
 
 ## Ubicación de Capturas Locales
 
-Las capturas no destructivas se almacenan en `%LocalAppData%\ClipPress\Captures\`.
+Las capturas no destructivas se clasifican automáticamente por día en `%LocalAppData%\ClipPress\Captures\yyyy-MM-dd\` (imagen `.png` visible directamente en el día y capas editables en `.project\<captureId>\`).
 
 ## Documentación
 

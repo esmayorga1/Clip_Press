@@ -53,7 +53,7 @@ public sealed record AnnotateResult(
 /// </summary>
 public sealed class ClipPressAutomationFacade
 {
-    public const string AppVersion = "1.1.0";
+    public const string AppVersion = "1.2.0";
 
     private readonly ICaptureRepository _repository;
     private readonly IAnnotationRenderer _renderer;

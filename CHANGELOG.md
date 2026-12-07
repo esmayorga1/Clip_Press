@@ -2,6 +2,22 @@
 
 Todos los cambios relevantes de **ClipPress** se documentan en este archivo siguiendo [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y [Semantic Versioning](https://semver.org/).
 
+## [1.2.0] - 2026-12-06
+
+### Added
+- **Editor Studio Moderno y Herramientas Personalizables**:
+  - Layout Studio de 3 zonas en `EditorWindow`: encabezado minimalista con indicador de estado, riel vertical izquierdo de herramientas (`V`, `A`, `R`, `T`, `N`, `C`), lienzo con patrón de puntos y cápsula flotante de zoom Fluent 2, e Inspector derecho contextual por tarjetas.
+  - Selector numérico editable (`− / valor px / +`) con 4 chips rápidos por herramienta para personalizar el **grosor de flechas y cuadros (`1–24 px`)**, el **tamaño de letra (`8–96 px`)** y el **radio de pasos (`10–48 px`)** en vivo.
+  - Selector de **Fondo del cuadro** (6 modos: `Sin fondo`, `Blanco`, `Negro`, `Gris`, `Suave`, `Sólido`) para resaltar o tapar información sensible de forma reversible.
+  - **Recorte no destructivo (`C`)** persistido en `annotations.json` (`cropRect`) con confirmación (`✓ Aplicar recorte` / `Enter`) y botón `Restaurar imagen original`, sin modificar nunca `original.png`.
+  - Botones explícitos **Cerrar** en `EditorWindow`, `HistoryDockWindow` y `TopDockWindow`.
+- **Clasificación Automática por Día (`yyyy-MM-dd`)**:
+  - `FileCaptureRepository` guarda cada captura en `%LocalAppData%\ClipPress\Captures\yyyy-MM-dd\ClipPress_*.png` con carpeta oculta `.project\<captureId>\` para archivos no destructivos, migración automática de capturas previas y limpieza de carpetas vacías al eliminar.
+  - Accesos directos *Abrir carpeta por días* en la bandeja del sistema y *Mostrar en carpeta del día* en el menú contextual de cada tarjeta.
+
+### Changed
+- `TopDockWindow` rediseñada como cápsula flotante concéntrica delgada (`42 px`, `CornerRadius 21`) con muesca minimalista en reposo.
+
 ## [1.1.0] - 2026-12-05
 
 ### Added
