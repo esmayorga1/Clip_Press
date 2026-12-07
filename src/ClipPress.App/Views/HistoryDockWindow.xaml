@@ -75,11 +75,11 @@
                                 ToolTip="Nueva captura (Ctrl+Shift+S)"/>
 
                         <Button Style="{StaticResource SecondaryDockButtonStyle}"
-                                Content="✕"
+                                Content="Cerrar"
                                 FontSize="11"
-                                Padding="7,3"
+                                Padding="9,3.5"
                                 Click="OnHideClick"
-                                ToolTip="Ocultar (Esc)"/>
+                                ToolTip="Cerrar bandeja (Esc)"/>
                     </StackPanel>
                 </DockPanel>
             </Border>

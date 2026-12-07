@@ -148,8 +148,16 @@
                             Style="{StaticResource PrimaryDockButtonStyle}"
                             Click="OnSaveAndCopyClick"
                             Padding="14,6.5"
+                            Margin="0,0,7,0"
                             ToolTip="Guardar edición y copiar al portapapeles dual (Ctrl+Shift+C)"
                             Content="Guardar y Copiar"/>
+
+                    <Button x:Name="CloseEditorButton"
+                            Style="{StaticResource SecondaryDockButtonStyle}"
+                            Click="OnCloseEditorClick"
+                            Padding="12,6.5"
+                            ToolTip="Cerrar editor"
+                            Content="Cerrar"/>
                 </StackPanel>
             </DockPanel>
         </Border>

@@ -1826,6 +1826,11 @@ public partial class EditorWindow : Window
         await SaveNonDestructiveAsync(copyAfterSave: true);
     }
 
+    private void OnCloseEditorClick(object sender, RoutedEventArgs e)
+    {
+        Close();
+    }
+
     private async Task<bool> SaveNonDestructiveAsync(bool copyAfterSave)
     {
         CommitCustomSizeTextBox();
