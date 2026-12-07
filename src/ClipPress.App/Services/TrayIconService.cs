@@ -22,6 +22,7 @@ public sealed class TrayIconService : IDisposable
     public event EventHandler? CaptureRequested;
     public event EventHandler? EditLastCaptureRequested;
     public event EventHandler? HistoryRequested;
+    public event EventHandler? OpenFolderRequested;
     public event EventHandler<bool>? TopDockVisibilityChanged;
     public event EventHandler? ExitRequested;
 
@@ -38,6 +39,9 @@ public sealed class TrayIconService : IDisposable
         _historyItem = new ToolStripMenuItem("Abrir bandeja inferior");
         _historyItem.Click += (_, _) => HistoryRequested?.Invoke(this, EventArgs.Empty);
 
+        var openFolderItem = new ToolStripMenuItem("Abrir carpeta por días");
+        openFolderItem.Click += (_, _) => OpenFolderRequested?.Invoke(this, EventArgs.Empty);
+
         _toggleTopDockItem = new ToolStripMenuItem("Mostrar barra superior")
         {
             Checked = true,
@@ -53,6 +57,7 @@ public sealed class TrayIconService : IDisposable
         menu.Items.Add(_captureItem);
         menu.Items.Add(_editLastItem);
         menu.Items.Add(_historyItem);
+        menu.Items.Add(openFolderItem);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(_toggleTopDockItem);
         menu.Items.Add(new ToolStripSeparator());

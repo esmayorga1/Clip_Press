@@ -180,6 +180,7 @@ public sealed class AnnotationDocument
     public int SchemaVersion { get; set; } = CurrentSchemaVersion;
     public int CanvasWidth { get; set; }
     public int CanvasHeight { get; set; }
+    public PixelRect? CropRect { get; set; }
     public List<AnnotationItem> Items { get; set; } = new();
 
     public int NextZIndex() =>
@@ -190,6 +191,7 @@ public sealed class AnnotationDocument
         SchemaVersion = SchemaVersion,
         CanvasWidth = CanvasWidth,
         CanvasHeight = CanvasHeight,
+        CropRect = CropRect,
         Items = Items.Select(item => item.Clone()).ToList()
     };
 }

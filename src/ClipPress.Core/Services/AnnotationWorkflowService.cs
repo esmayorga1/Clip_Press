@@ -45,6 +45,8 @@ public sealed class AnnotationBatchRequest
     public List<Guid>? RemoveIds { get; set; }
     public bool RenumberSteps { get; set; } = true;
     public List<WorkflowAnnotationSpec>? Add { get; set; }
+    public PixelRect? Crop { get; set; }
+    public bool ResetCrop { get; set; }
 }
 
 /// <summary>
@@ -94,6 +96,15 @@ public static class AnnotationWorkflowService
             }
         }
 
+        if (request.ResetCrop)
+        {
+            document.CropRect = null;
+        }
+        else if (request.Crop.HasValue && !request.Crop.Value.IsEmpty)
+        {
+            document.CropRect = request.Crop.Value;
+        }
+
         return new AnnotationBatchResult(addedIds, removedCount, document.Items.Count);
     }
 
@@ -104,7 +115,7 @@ public static class AnnotationWorkflowService
 
         string type = (spec.Type ?? string.Empty).Trim().ToLowerInvariant();
         string colorHex = ResolveColorHex(spec.Color);
-        double thickness = Math.Clamp(spec.Thickness ?? 4.0, 1.0, 16.0);
+        double thickness = Math.Clamp(spec.Thickness ?? 4.0, 1.0, 24.0);
 
         switch (type)
         {
@@ -181,7 +192,7 @@ public static class AnnotationWorkflowService
                     X = spec.X.Value,
                     Y = spec.Y.Value,
                     Text = spec.Text.Trim(),
-                    FontSize = Math.Clamp(spec.FontSize ?? 20.0, 10.0, 72.0),
+                    FontSize = Math.Clamp(spec.FontSize ?? 20.0, 8.0, 96.0),
                     FontFamily = "Segoe UI",
                     IsBold = spec.IsBold ?? true,
                     StrokeColorHex = textColor,
@@ -204,7 +215,7 @@ public static class AnnotationWorkflowService
                 }
 
                 string textColor = IsLightHex(colorHex) ? "#FF171A21" : "#FFFFFFFF";
-                double radius = Math.Clamp(spec.Radius ?? 18.0, 10.0, 42.0);
+                double radius = Math.Clamp(spec.Radius ?? 18.0, 10.0, 48.0);
 
                 var step = StepNumberManager.CreateNext(
                     document,

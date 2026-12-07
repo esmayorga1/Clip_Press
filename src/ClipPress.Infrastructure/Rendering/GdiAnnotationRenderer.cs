@@ -70,6 +70,27 @@ public sealed class GdiAnnotationRenderer : IAnnotationRenderer
         }
 
         using var outputStream = new MemoryStream();
+        if (document.CropRect.HasValue && !document.CropRect.Value.IsEmpty)
+        {
+            var fullBounds = new PixelRect(0, 0, canvas.Width, canvas.Height);
+            var crop = document.CropRect.Value.Intersect(fullBounds);
+            if (!crop.IsEmpty && (crop.X != 0 || crop.Y != 0 || crop.Width != canvas.Width || crop.Height != canvas.Height))
+            {
+                using var cropped = new Bitmap(crop.Width, crop.Height, PixelFormat.Format32bppArgb);
+                using (var cg = Graphics.FromImage(cropped))
+                {
+                    cg.DrawImage(
+                        canvas,
+                        new Rectangle(0, 0, crop.Width, crop.Height),
+                        new Rectangle(crop.X, crop.Y, crop.Width, crop.Height),
+                        GraphicsUnit.Pixel);
+                }
+
+                cropped.Save(outputStream, ImageFormat.Png);
+                return outputStream.ToArray();
+            }
+        }
+
         canvas.Save(outputStream, ImageFormat.Png);
         return outputStream.ToArray();
     }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -13,11 +14,15 @@ using ClipPress.Core.Services;
 namespace ClipPress.Infrastructure.Storage;
 
 /// <summary>
-/// File-system implementation of <see cref="ICaptureRepository"/> storing each capture in its own
-/// directory with an immutable original.png, editable annotations.json, flattened export PNG, and thumbnail.
+/// File-system implementation of <see cref="ICaptureRepository"/> classifying captures automatically
+/// into daily folders (yyyy-MM-dd):
+/// - Root\yyyy-MM-dd\ClipPress_*.png                  (clean flattened image ready to browse/search by day)
+/// - Root\yyyy-MM-dd\.project\&lt;captureId&gt;\        (hidden non-destructive folder with original.png, annotations.json, thumb.png, metadata.json)
+/// Backward-compatible with legacy flat folders (Root\&lt;captureId&gt;\), migrating them cleanly into their day folder.
 /// </summary>
 public sealed class FileCaptureRepository : ICaptureRepository
 {
+    private const string ProjectFolderName = ".project";
     private const string MetadataFileName = "metadata.json";
     private const string OriginalFileName = "original.png";
     private const string AnnotationsFileName = "annotations.json";
@@ -30,14 +35,17 @@ public sealed class FileCaptureRepository : ICaptureRepository
         PropertyNameCaseInsensitive = true
     };
 
+    private readonly Func<DateTime> _utcNowProvider;
+
     public string RootDirectory { get; }
 
-    public FileCaptureRepository(string? rootDirectory = null)
+    public FileCaptureRepository(string? rootDirectory = null, Func<DateTime>? utcNowProvider = null)
     {
         RootDirectory = string.IsNullOrWhiteSpace(rootDirectory)
             ? GetDefaultRootDirectory()
             : Path.GetFullPath(rootDirectory);
 
+        _utcNowProvider = utcNowProvider ?? (() => DateTime.UtcNow);
         Directory.CreateDirectory(RootDirectory);
     }
 
@@ -46,6 +54,9 @@ public sealed class FileCaptureRepository : ICaptureRepository
         string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         return Path.Combine(localAppData, "ClipPress", "Captures");
     }
+
+    public static string FormatDayFolderName(DateTime utcTimestamp) =>
+        utcTimestamp.ToLocalTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     public async Task<CaptureItem> CreateCaptureAsync(
         byte[] originalPngBytes,
@@ -64,20 +75,23 @@ public sealed class FileCaptureRepository : ICaptureRepository
             throw new ArgumentOutOfRangeException(nameof(width), "Capture dimensions must be positive.");
         }
 
-        DateTime nowUtc = DateTime.UtcNow;
+        DateTime nowUtc = _utcNowProvider();
         DateTime nowLocal = nowUtc.ToLocalTime();
+        string dayFolder = nowLocal.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         string shortToken = Guid.NewGuid().ToString("N")[..6];
         string id = $"{nowUtc:yyyyMMdd_HHmmss_fff}_{shortToken}";
         string exportFileName = $"ClipPress_{nowLocal:yyyyMMdd_HHmmss}_{shortToken[..4]}.png";
 
-        string captureDir = Path.Combine(RootDirectory, id);
-        Directory.CreateDirectory(captureDir);
+        string dayDir = Path.Combine(RootDirectory, dayFolder);
+        string projectRoot = EnsureHiddenProjectRoot(dayDir);
+        string captureProjectDir = Path.Combine(projectRoot, id);
+        Directory.CreateDirectory(captureProjectDir);
 
-        string originalPath = Path.Combine(captureDir, OriginalFileName);
-        string renderedPath = Path.Combine(captureDir, exportFileName);
-        string annotationsPath = Path.Combine(captureDir, AnnotationsFileName);
-        string thumbPath = Path.Combine(captureDir, ThumbnailFileName);
-        string metadataPath = Path.Combine(captureDir, MetadataFileName);
+        string originalPath = Path.Combine(captureProjectDir, OriginalFileName);
+        string renderedPath = Path.Combine(dayDir, exportFileName);
+        string annotationsPath = Path.Combine(captureProjectDir, AnnotationsFileName);
+        string thumbPath = Path.Combine(captureProjectDir, ThumbnailFileName);
+        string metadataPath = Path.Combine(captureProjectDir, MetadataFileName);
 
         var initialDocument = new AnnotationDocument
         {
@@ -109,7 +123,7 @@ public sealed class FileCaptureRepository : ICaptureRepository
             JsonSerializer.Serialize(metadata, MetadataJsonOptions),
             cancellationToken).ConfigureAwait(false);
 
-        return MapToCaptureItem(metadata, captureDir);
+        return MapToCaptureItem(metadata, captureProjectDir, dayDir);
     }
 
     public async Task<IReadOnlyList<CaptureItem>> ListCapturesAsync(CancellationToken cancellationToken = default)
@@ -119,12 +133,17 @@ public sealed class FileCaptureRepository : ICaptureRepository
             return Array.Empty<CaptureItem>();
         }
 
+        // Transparently migrate any legacy flat captures (Root\<id>\) into Root\yyyy-MM-dd\.
+        MigrateLegacyFlatCapturesSafe();
+
         var results = new List<CaptureItem>();
-        foreach (string dir in Directory.EnumerateDirectories(RootDirectory))
+        var seenIds = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var loc in EnumerateAllCaptureLocations())
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            string metadataPath = Path.Combine(dir, MetadataFileName);
+            string metadataPath = Path.Combine(loc.ProjectDir, MetadataFileName);
             if (!File.Exists(metadataPath))
             {
                 continue;
@@ -139,8 +158,8 @@ public sealed class FileCaptureRepository : ICaptureRepository
                     continue;
                 }
 
-                var item = MapToCaptureItem(metadata, dir);
-                if (File.Exists(item.OriginalImagePath))
+                var item = MapToCaptureItem(metadata, loc.ProjectDir, loc.ExportDir);
+                if (File.Exists(item.OriginalImagePath) && seenIds.Add(item.Id))
                 {
                     results.Add(item);
                 }
@@ -167,8 +186,14 @@ public sealed class FileCaptureRepository : ICaptureRepository
             return null;
         }
 
-        string captureDir = ResolveCaptureDirectory(captureId);
-        string metadataPath = Path.Combine(captureDir, MetadataFileName);
+        string safeId = ValidateCaptureId(captureId);
+        var loc = FindCaptureLocation(safeId);
+        if (loc is null)
+        {
+            return null;
+        }
+
+        string metadataPath = Path.Combine(loc.Value.ProjectDir, MetadataFileName);
         if (!File.Exists(metadataPath))
         {
             return null;
@@ -181,7 +206,7 @@ public sealed class FileCaptureRepository : ICaptureRepository
             return null;
         }
 
-        return MapToCaptureItem(metadata, captureDir);
+        return MapToCaptureItem(metadata, loc.Value.ProjectDir, loc.Value.ExportDir);
     }
 
     public async Task<AnnotationDocument> LoadAnnotationsAsync(string captureId, CancellationToken cancellationToken = default)
@@ -222,8 +247,11 @@ public sealed class FileCaptureRepository : ICaptureRepository
             throw new ArgumentException("Rendered PNG bytes cannot be empty.", nameof(renderedPngBytes));
         }
 
-        string captureDir = ResolveCaptureDirectory(captureId);
-        string metadataPath = Path.Combine(captureDir, MetadataFileName);
+        string safeId = ValidateCaptureId(captureId);
+        var loc = FindCaptureLocation(safeId)
+            ?? throw new FileNotFoundException($"Capture '{captureId}' was not found.");
+
+        string metadataPath = Path.Combine(loc.ProjectDir, MetadataFileName);
         if (!File.Exists(metadataPath))
         {
             throw new FileNotFoundException($"Capture '{captureId}' was not found.");
@@ -233,9 +261,9 @@ public sealed class FileCaptureRepository : ICaptureRepository
         var metadata = JsonSerializer.Deserialize<StoredCaptureMetadata>(existingJson, MetadataJsonOptions)
             ?? throw new InvalidDataException($"Corrupted metadata for capture '{captureId}'.");
 
-        string annotationsPath = Path.Combine(captureDir, AnnotationsFileName);
-        string renderedPath = Path.Combine(captureDir, metadata.ExportFileName);
-        string thumbPath = Path.Combine(captureDir, ThumbnailFileName);
+        string annotationsPath = Path.Combine(loc.ProjectDir, AnnotationsFileName);
+        string renderedPath = Path.Combine(loc.ExportDir, metadata.ExportFileName);
+        string thumbPath = Path.Combine(loc.ProjectDir, ThumbnailFileName);
 
         // original.png is NEVER modified here — ensuring 100% non-destructive editing.
         await WriteAllTextAtomicAsync(
@@ -249,7 +277,7 @@ public sealed class FileCaptureRepository : ICaptureRepository
             thumbnailPngBytes is { Length: > 0 } ? thumbnailPngBytes : renderedPngBytes,
             cancellationToken).ConfigureAwait(false);
 
-        metadata.UpdatedAtUtc = DateTime.UtcNow;
+        metadata.UpdatedAtUtc = _utcNowProvider();
         metadata.AnnotationCount = document.Items.Count;
 
         await WriteAllTextAtomicAsync(
@@ -257,7 +285,7 @@ public sealed class FileCaptureRepository : ICaptureRepository
             JsonSerializer.Serialize(metadata, MetadataJsonOptions),
             cancellationToken).ConfigureAwait(false);
 
-        return MapToCaptureItem(metadata, captureDir);
+        return MapToCaptureItem(metadata, loc.ProjectDir, loc.ExportDir);
     }
 
     public Task<bool> DeleteCaptureAsync(string captureId, CancellationToken cancellationToken = default)
@@ -267,17 +295,230 @@ public sealed class FileCaptureRepository : ICaptureRepository
             return Task.FromResult(false);
         }
 
-        string captureDir = ResolveCaptureDirectory(captureId);
-        if (!Directory.Exists(captureDir))
+        string safeId = ValidateCaptureId(captureId);
+        var loc = FindCaptureLocation(safeId);
+        if (loc is null || !Directory.Exists(loc.Value.ProjectDir))
         {
             return Task.FromResult(false);
         }
 
-        Directory.Delete(captureDir, recursive: true);
+        // Remove the day-level rendered PNG export if stored in daily layout.
+        if (!string.Equals(loc.Value.ProjectDir, loc.Value.ExportDir, StringComparison.OrdinalIgnoreCase))
+        {
+            try
+            {
+                string metadataPath = Path.Combine(loc.Value.ProjectDir, MetadataFileName);
+                if (File.Exists(metadataPath))
+                {
+                    var meta = JsonSerializer.Deserialize<StoredCaptureMetadata>(
+                        File.ReadAllText(metadataPath),
+                        MetadataJsonOptions);
+                    if (!string.IsNullOrWhiteSpace(meta?.ExportFileName))
+                    {
+                        string exportPath = Path.Combine(loc.Value.ExportDir, meta.ExportFileName);
+                        if (File.Exists(exportPath))
+                        {
+                            File.Delete(exportPath);
+                        }
+                    }
+                }
+            }
+            catch
+            {
+                // Continue deleting project folder even if export PNG was already removed.
+            }
+        }
+
+        Directory.Delete(loc.Value.ProjectDir, recursive: true);
+
+        // Clean up empty .project and empty day folder gracefully.
+        CleanupEmptyDailyFolderSafe(loc.Value.ExportDir);
         return Task.FromResult(true);
     }
 
-    private string ResolveCaptureDirectory(string captureId)
+    private void MigrateLegacyFlatCapturesSafe()
+    {
+        try
+        {
+            foreach (string topDir in Directory.EnumerateDirectories(RootDirectory))
+            {
+                string dirName = Path.GetFileName(topDir);
+                if (IsDayFolderName(dirName))
+                {
+                    continue;
+                }
+
+                string metadataPath = Path.Combine(topDir, MetadataFileName);
+                string originalPath = Path.Combine(topDir, OriginalFileName);
+                if (!File.Exists(metadataPath) || !File.Exists(originalPath))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    string json = File.ReadAllText(metadataPath);
+                    var meta = JsonSerializer.Deserialize<StoredCaptureMetadata>(json, MetadataJsonOptions);
+                    if (meta is null || string.IsNullOrWhiteSpace(meta.Id))
+                    {
+                        continue;
+                    }
+
+                    string dayFolder = FormatDayFolderName(meta.CreatedAtUtc);
+                    string dayDir = Path.Combine(RootDirectory, dayFolder);
+                    string projectRoot = EnsureHiddenProjectRoot(dayDir);
+                    string targetProjectDir = Path.Combine(projectRoot, meta.Id);
+
+                    if (Directory.Exists(targetProjectDir))
+                    {
+                        continue;
+                    }
+
+                    // Move legacy folder into yyyy-MM-dd\.project\<id>\
+                    Directory.Move(topDir, targetProjectDir);
+
+                    // Move rendered export PNG up into yyyy-MM-dd\ so it is directly browsable by day!
+                    string exportName = string.IsNullOrWhiteSpace(meta.ExportFileName)
+                        ? $"ClipPress_{meta.Id}.png"
+                        : meta.ExportFileName;
+
+                    string movedExportSrc = Path.Combine(targetProjectDir, exportName);
+                    string dayExportDest = Path.Combine(dayDir, exportName);
+                    if (File.Exists(movedExportSrc) && !File.Exists(dayExportDest))
+                    {
+                        File.Move(movedExportSrc, dayExportDest);
+                    }
+                    else if (!File.Exists(dayExportDest))
+                    {
+                        string movedOriginal = Path.Combine(targetProjectDir, OriginalFileName);
+                        if (File.Exists(movedOriginal))
+                        {
+                            File.Copy(movedOriginal, dayExportDest, overwrite: true);
+                        }
+                    }
+                }
+                catch
+                {
+                    // Never break listing if a single legacy folder is currently locked by Explorer/user.
+                }
+            }
+        }
+        catch
+        {
+            // Ignore top-level enumeration errors safely.
+        }
+    }
+
+    private IEnumerable<CaptureLocation> EnumerateAllCaptureLocations()
+    {
+        if (!Directory.Exists(RootDirectory))
+        {
+            yield break;
+        }
+
+        foreach (string topDir in Directory.EnumerateDirectories(RootDirectory))
+        {
+            string topName = Path.GetFileName(topDir);
+
+            // Daily layout: Root\yyyy-MM-dd\.project\<captureId>\
+            string projectRoot = Path.Combine(topDir, ProjectFolderName);
+            if (Directory.Exists(projectRoot))
+            {
+                foreach (string captureDir in Directory.EnumerateDirectories(projectRoot))
+                {
+                    yield return new CaptureLocation(captureDir, topDir);
+                }
+
+                continue;
+            }
+
+            // Legacy flat layout fallback: Root\<captureId>\
+            if (!IsDayFolderName(topName) && File.Exists(Path.Combine(topDir, MetadataFileName)))
+            {
+                yield return new CaptureLocation(topDir, topDir);
+            }
+        }
+    }
+
+    private CaptureLocation? FindCaptureLocation(string safeId)
+    {
+        if (!Directory.Exists(RootDirectory))
+        {
+            return null;
+        }
+
+        // 1. Check daily folders (newest day first for speed)
+        foreach (string topDir in Directory.EnumerateDirectories(RootDirectory).OrderByDescending(d => d, StringComparer.OrdinalIgnoreCase))
+        {
+            string candidate = Path.Combine(topDir, ProjectFolderName, safeId);
+            if (Directory.Exists(candidate))
+            {
+                return new CaptureLocation(candidate, topDir);
+            }
+        }
+
+        // 2. Legacy flat folder fallback
+        string legacyDir = Path.Combine(RootDirectory, safeId);
+        if (Directory.Exists(legacyDir) && File.Exists(Path.Combine(legacyDir, MetadataFileName)))
+        {
+            return new CaptureLocation(legacyDir, legacyDir);
+        }
+
+        return null;
+    }
+
+    private static string EnsureHiddenProjectRoot(string dayDir)
+    {
+        Directory.CreateDirectory(dayDir);
+        string projectRoot = Path.Combine(dayDir, ProjectFolderName);
+        if (!Directory.Exists(projectRoot))
+        {
+            var info = Directory.CreateDirectory(projectRoot);
+            try
+            {
+                info.Attributes |= FileAttributes.Hidden;
+            }
+            catch
+            {
+                // Non-fatal if OS/FS does not allow hidden attribute.
+            }
+        }
+
+        return projectRoot;
+    }
+
+    private void CleanupEmptyDailyFolderSafe(string exportDir)
+    {
+        if (string.Equals(exportDir, RootDirectory, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        try
+        {
+            string projectRoot = Path.Combine(exportDir, ProjectFolderName);
+            if (Directory.Exists(projectRoot) && !Directory.EnumerateFileSystemEntries(projectRoot).Any())
+            {
+                Directory.Delete(projectRoot, recursive: false);
+            }
+
+            if (Directory.Exists(exportDir)
+                && IsDayFolderName(Path.GetFileName(exportDir))
+                && !Directory.EnumerateFileSystemEntries(exportDir).Any())
+            {
+                Directory.Delete(exportDir, recursive: false);
+            }
+        }
+        catch
+        {
+            // Ignore cleanup errors if folder is currently open in Explorer.
+        }
+    }
+
+    private static bool IsDayFolderName(string name) =>
+        DateTime.TryParseExact(name, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _);
+
+    private static string ValidateCaptureId(string captureId)
     {
         string safeId = Path.GetFileName(captureId);
         if (string.IsNullOrWhiteSpace(safeId) || !string.Equals(safeId, captureId, StringComparison.Ordinal))
@@ -285,14 +526,20 @@ public sealed class FileCaptureRepository : ICaptureRepository
             throw new ArgumentException("Invalid capture identifier.", nameof(captureId));
         }
 
-        return Path.Combine(RootDirectory, safeId);
+        return safeId;
     }
 
-    private static CaptureItem MapToCaptureItem(StoredCaptureMetadata metadata, string captureDir)
+    private static CaptureItem MapToCaptureItem(StoredCaptureMetadata metadata, string projectDir, string exportDir)
     {
         string exportFileName = string.IsNullOrWhiteSpace(metadata.ExportFileName)
             ? $"ClipPress_{metadata.Id}.png"
             : metadata.ExportFileName;
+
+        string renderedInExport = Path.Combine(exportDir, exportFileName);
+        string renderedInProject = Path.Combine(projectDir, exportFileName);
+        string renderedPath = File.Exists(renderedInExport) || !File.Exists(renderedInProject)
+            ? renderedInExport
+            : renderedInProject;
 
         return new CaptureItem
         {
@@ -304,11 +551,11 @@ public sealed class FileCaptureRepository : ICaptureRepository
             SourceWindowTitle = metadata.SourceWindowTitle,
             ExportFileName = exportFileName,
             AnnotationCount = metadata.AnnotationCount,
-            CaptureDirectory = captureDir,
-            OriginalImagePath = Path.Combine(captureDir, OriginalFileName),
-            RenderedImagePath = Path.Combine(captureDir, exportFileName),
-            AnnotationsPath = Path.Combine(captureDir, AnnotationsFileName),
-            ThumbnailPath = Path.Combine(captureDir, ThumbnailFileName)
+            CaptureDirectory = projectDir,
+            OriginalImagePath = Path.Combine(projectDir, OriginalFileName),
+            RenderedImagePath = renderedPath,
+            AnnotationsPath = Path.Combine(projectDir, AnnotationsFileName),
+            ThumbnailPath = Path.Combine(projectDir, ThumbnailFileName)
         };
     }
 
@@ -326,6 +573,8 @@ public sealed class FileCaptureRepository : ICaptureRepository
             .ConfigureAwait(false);
         File.Move(tempPath, targetPath, overwrite: true);
     }
+
+    private readonly record struct CaptureLocation(string ProjectDir, string ExportDir);
 
     private sealed class StoredCaptureMetadata
     {

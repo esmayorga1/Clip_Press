@@ -15,10 +15,10 @@ namespace ClipPress.App.Views;
 /// </summary>
 public partial class TopDockWindow : Window
 {
-    private const double CollapsedOffsetY = -54.0;
-    private const double ExpandedOffsetY = 0.0;
-    private const double CollapsedTriggerHeight = 14.0;
-    private const double ExpandedPanelHeight = 64.0;
+    private const double CollapsedOffsetY = -46.0;
+    private const double ExpandedOffsetY = 7.0;
+    private const double CollapsedTriggerHeight = 12.0;
+    private const double ExpandedPanelHeight = 56.0;
     private static readonly TimeSpan CollapseGraceDelay = TimeSpan.FromMilliseconds(260);
 
     private readonly DispatcherTimer _cursorPollTimer;
@@ -196,19 +196,27 @@ public partial class TopDockWindow : Window
         var slideAnimation = new DoubleAnimation
         {
             To = expand ? ExpandedOffsetY : CollapsedOffsetY,
-            Duration = TimeSpan.FromMilliseconds(expand ? 210 : 220),
-            EasingFunction = new QuinticEase { EasingMode = EasingMode.EaseOut }
+            Duration = TimeSpan.FromMilliseconds(expand ? 200 : 190),
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
         };
 
-        var fadeAnimation = new DoubleAnimation
+        var pillOpacityAnimation = new DoubleAnimation
         {
             To = expand ? 1.0 : 0.0,
-            Duration = TimeSpan.FromMilliseconds(expand ? 180 : 140),
+            Duration = TimeSpan.FromMilliseconds(expand ? 150 : 130),
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+        };
+
+        var notchOpacityAnimation = new DoubleAnimation
+        {
+            To = expand ? 0.0 : 0.9,
+            Duration = TimeSpan.FromMilliseconds(expand ? 110 : 180),
             EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
         };
 
         DockTranslate.BeginAnimation(TranslateTransform.YProperty, slideAnimation);
-        ContentRow.BeginAnimation(OpacityProperty, fadeAnimation);
+        DockPanel.BeginAnimation(OpacityProperty, pillOpacityAnimation);
+        RestingNotch.BeginAnimation(OpacityProperty, notchOpacityAnimation);
     }
 
     private void CollapseImmediate()
@@ -216,9 +224,11 @@ public partial class TopDockWindow : Window
         _isExpanded = false;
         _cursorLeftAtUtc = null;
         DockTranslate.BeginAnimation(TranslateTransform.YProperty, null);
-        ContentRow.BeginAnimation(OpacityProperty, null);
+        DockPanel.BeginAnimation(OpacityProperty, null);
+        RestingNotch.BeginAnimation(OpacityProperty, null);
         DockTranslate.Y = CollapsedOffsetY;
-        ContentRow.Opacity = 0.0;
+        DockPanel.Opacity = 0.0;
+        RestingNotch.Opacity = 0.9;
     }
 
     private void OnCaptureButtonClick(object sender, RoutedEventArgs e)

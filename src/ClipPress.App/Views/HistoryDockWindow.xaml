@@ -15,12 +15,12 @@
         PreviewKeyDown="OnWindowPreviewKeyDown">
 
     <Border Margin="8"
-            Background="{StaticResource SurfaceBrush}"
-            BorderBrush="{StaticResource SurfaceBorderBrush}"
+            Background="{StaticResource GlassDockBackgroundBrush}"
+            BorderBrush="{StaticResource GlassRimBorderBrush}"
             BorderThickness="1"
-            CornerRadius="12">
+            CornerRadius="14">
         <Border.Effect>
-            <DropShadowEffect BlurRadius="18" ShadowDepth="3" Opacity="0.52" Color="#000000"/>
+            <DropShadowEffect BlurRadius="22" ShadowDepth="4" Opacity="0.58" Color="#000000"/>
         </Border.Effect>
 
         <Grid>
@@ -75,11 +75,11 @@
                                 ToolTip="Nueva captura (Ctrl+Shift+S)"/>
 
                         <Button Style="{StaticResource SecondaryDockButtonStyle}"
-                                Content="✕"
+                                Content="Cerrar"
                                 FontSize="11"
-                                Padding="7,3"
+                                Padding="9,3.5"
                                 Click="OnHideClick"
-                                ToolTip="Ocultar (Esc)"/>
+                                ToolTip="Cerrar bandeja (Esc)"/>
                     </StackPanel>
                 </DockPanel>
             </Border>

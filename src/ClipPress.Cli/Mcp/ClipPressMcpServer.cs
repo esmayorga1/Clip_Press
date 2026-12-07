@@ -242,6 +242,20 @@ public sealed class ClipPressMcpServer
                         },
                         renumberSteps = new { type = "boolean", description = "Auto-compact step numbers 1..N after deleting a step (default true)." },
                         copyToClipboard = new { type = "boolean", description = "If true, copies the newly rendered image via Dual Clipboard after saving." },
+                        resetCrop = new { type = "boolean", description = "If true, removes any active non-destructive crop to restore full original dimensions." },
+                        crop = new
+                        {
+                            type = "object",
+                            description = "Optional non-destructive crop region in original image pixels.",
+                            properties = new
+                            {
+                                x = new { type = "integer" },
+                                y = new { type = "integer" },
+                                width = new { type = "integer" },
+                                height = new { type = "integer" }
+                            },
+                            required = new[] { "x", "y", "width", "height" }
+                        },
                         add = new
                         {
                             type = "array",

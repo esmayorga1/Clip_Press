@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -341,6 +342,9 @@ public partial class HistoryDockWindow : Window
         var editItem = new MenuItem { Header = "Editar anotaciones..." };
         editItem.Click += (_, _) => EditCaptureRequested?.Invoke(this, item);
 
+        var openDayFolderItem = new MenuItem { Header = "Mostrar en carpeta del día" };
+        openDayFolderItem.Click += (_, _) => OpenCaptureInExplorer(item);
+
         var deleteItem = new MenuItem { Header = "Eliminar" };
         deleteItem.Click += async (_, _) =>
         {
@@ -356,9 +360,33 @@ public partial class HistoryDockWindow : Window
 
         menu.Items.Add(copyItem);
         menu.Items.Add(editItem);
+        menu.Items.Add(openDayFolderItem);
         menu.Items.Add(new Separator());
         menu.Items.Add(deleteItem);
         return menu;
+    }
+
+    private void OpenCaptureInExplorer(CaptureItem item)
+    {
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(item.RenderedImagePath) && File.Exists(item.RenderedImagePath))
+            {
+                Process.Start("explorer.exe", $"/select,\"{item.RenderedImagePath}\"");
+            }
+            else if (Directory.Exists(_repository.RootDirectory))
+            {
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = _repository.RootDirectory,
+                    UseShellExecute = true
+                });
+            }
+        }
+        catch (Exception ex)
+        {
+            ShowFeedback($"No se pudo abrir la carpeta: {ex.Message}", isError: true);
+        }
     }
 
     private void HandleCardSelectionClick(string captureId, int index)

@@ -95,6 +95,86 @@ public sealed class FileCaptureRepositoryTests : IDisposable
         await Assert.ThrowsAsync<ArgumentException>(() => _repository.GetByIdAsync("..\\outside"));
     }
 
+    [Fact]
+    public async Task CreateCapturesAcrossDifferentDays_ClassifiesByDayFolderAndListsAllTogether()
+    {
+        DateTime currentUtc = new(2026, 12, 5, 16, 0, 0, DateTimeKind.Utc);
+        string multiDayRoot = Path.Combine(_tempRoot, "multiday");
+        var repo = new FileCaptureRepository(multiDayRoot, () => currentUtc);
+
+        byte[] sample = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x05 };
+        var day1Capture = await repo.CreateCaptureAsync(sample, 800, 600, "Día 1");
+        string expectedDay1Folder = FileCaptureRepository.FormatDayFolderName(currentUtc);
+
+        // Advance clock to the next calendar day
+        currentUtc = currentUtc.AddDays(1);
+        var day2Capture = await repo.CreateCaptureAsync(sample, 1024, 768, "Día 2");
+        string expectedDay2Folder = FileCaptureRepository.FormatDayFolderName(currentUtc);
+
+        Assert.NotEqual(expectedDay1Folder, expectedDay2Folder);
+        Assert.Equal(
+            Path.Combine(multiDayRoot, expectedDay1Folder),
+            Path.GetDirectoryName(day1Capture.RenderedImagePath));
+        Assert.Equal(
+            Path.Combine(multiDayRoot, expectedDay2Folder),
+            Path.GetDirectoryName(day2Capture.RenderedImagePath));
+        Assert.True(File.Exists(day1Capture.RenderedImagePath));
+        Assert.True(File.Exists(day2Capture.RenderedImagePath));
+
+        // Unified listing (used by bottom tray) returns ALL captures across days, newest first!
+        var all = await repo.ListCapturesAsync();
+        Assert.Equal(2, all.Count);
+        Assert.Equal(day2Capture.Id, all[0].Id);
+        Assert.Equal(day1Capture.Id, all[1].Id);
+
+        // Deleting the only capture from Day 1 removes its PNG, project folder, and empty day folder
+        Assert.True(await repo.DeleteCaptureAsync(day1Capture.Id));
+        Assert.False(File.Exists(day1Capture.RenderedImagePath));
+        Assert.False(Directory.Exists(Path.Combine(multiDayRoot, expectedDay1Folder)));
+        Assert.True(File.Exists(day2Capture.RenderedImagePath));
+    }
+
+    [Fact]
+    public async Task LegacyFlatCapture_MigratesAutomaticallyIntoDayFolderWithoutLosingAnnotations()
+    {
+        string migrationRoot = Path.Combine(_tempRoot, "migration");
+        Directory.CreateDirectory(migrationRoot);
+
+        DateTime legacyCreatedUtc = new(2026, 12, 4, 18, 0, 0, DateTimeKind.Utc);
+        string legacyId = "20261204_180000_000_legacy";
+        string legacyDir = Path.Combine(migrationRoot, legacyId);
+        Directory.CreateDirectory(legacyDir);
+
+        byte[] origBytes = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x11, 0x22 };
+        await File.WriteAllBytesAsync(Path.Combine(legacyDir, "original.png"), origBytes);
+        await File.WriteAllBytesAsync(Path.Combine(legacyDir, "ClipPress_legacy.png"), origBytes);
+        await File.WriteAllBytesAsync(Path.Combine(legacyDir, "thumb.png"), origBytes);
+
+        var doc = new AnnotationDocument { CanvasWidth = 640, CanvasHeight = 480 };
+        StepNumberManager.CreateNext(doc, 100, 100);
+        await File.WriteAllTextAsync(
+            Path.Combine(legacyDir, "annotations.json"),
+            AnnotationDocumentSerializer.Serialize(doc));
+
+        string legacyMeta =
+            $"{{\"id\":\"{legacyId}\",\"createdAtUtc\":\"{legacyCreatedUtc:O}\",\"updatedAtUtc\":\"{legacyCreatedUtc:O}\",\"width\":640,\"height\":480,\"sourceWindowTitle\":\"Legacy\",\"exportFileName\":\"ClipPress_legacy.png\",\"annotationCount\":1}}";
+        await File.WriteAllTextAsync(Path.Combine(legacyDir, "metadata.json"), legacyMeta);
+
+        var repo = new FileCaptureRepository(migrationRoot);
+        var list = await repo.ListCapturesAsync();
+
+        var migrated = Assert.Single(list);
+        string expectedDayDir = Path.Combine(migrationRoot, FileCaptureRepository.FormatDayFolderName(legacyCreatedUtc));
+        Assert.Equal(Path.Combine(expectedDayDir, "ClipPress_legacy.png"), migrated.RenderedImagePath);
+        Assert.True(File.Exists(migrated.RenderedImagePath));
+        Assert.True(File.Exists(migrated.OriginalImagePath));
+        Assert.False(Directory.Exists(legacyDir));
+
+        var loadedDoc = await repo.LoadAnnotationsAsync(legacyId);
+        Assert.Single(loadedDoc.Items);
+        Assert.Equal(origBytes, await File.ReadAllBytesAsync(migrated.OriginalImagePath));
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_tempRoot))
