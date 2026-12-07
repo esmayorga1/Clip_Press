@@ -2,8 +2,8 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="ClipPress Top Dock"
-        Width="352"
-        Height="88"
+        Width="258"
+        Height="74"
         WindowStyle="None"
         AllowsTransparency="True"
         Background="Transparent"
@@ -16,21 +16,137 @@
         TextOptions.TextFormattingMode="Display"
         TextOptions.TextRenderingMode="ClearType">
 
+    <Window.Resources>
+        <!-- Concentric Inner Primary Pill (Outer Radius 21 - Padding 4 = Inner Radius 17) -->
+        <Style x:Key="PillPrimaryActionStyle" TargetType="Button">
+            <Setter Property="Foreground" Value="#FFFFFFFF"/>
+            <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Padding" Value="14,0"/>
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="PillBg"
+                                CornerRadius="17"
+                                Padding="{TemplateBinding Padding}"
+                                RenderTransformOrigin="0.5,0.5">
+                            <Border.Background>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                    <GradientStop Color="#FFEA4335" Offset="0.0"/>
+                                    <GradientStop Color="#FFD32F2F" Offset="1.0"/>
+                                </LinearGradientBrush>
+                            </Border.Background>
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="PillBg" Property="Background">
+                                    <Setter.Value>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                            <GradientStop Color="#FFF55246" Offset="0.0"/>
+                                            <GradientStop Color="#FFE53935" Offset="1.0"/>
+                                        </LinearGradientBrush>
+                                    </Setter.Value>
+                                </Setter>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="PillBg" Property="RenderTransform">
+                                    <Setter.Value>
+                                        <ScaleTransform ScaleX="0.96" ScaleY="0.96"/>
+                                    </Setter.Value>
+                                </Setter>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Concentric Inner Ghost Pill (No harsh inner box border) -->
+        <Style x:Key="PillGhostActionStyle" TargetType="Button">
+            <Setter Property="Foreground" Value="#FFE6EBF3"/>
+            <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="Medium"/>
+            <Setter Property="Padding" Value="13,0"/>
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="PillBg"
+                                Background="Transparent"
+                                CornerRadius="17"
+                                Padding="{TemplateBinding Padding}"
+                                RenderTransformOrigin="0.5,0.5">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="PillBg" Property="Background" Value="#1EFFFFFF"/>
+                                <Setter Property="Foreground" Value="#FFFFFFFF"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="PillBg" Property="Background" Value="#12FFFFFF"/>
+                                <Setter TargetName="PillBg" Property="RenderTransform">
+                                    <Setter.Value>
+                                        <ScaleTransform ScaleX="0.96" ScaleY="0.96"/>
+                                    </Setter.Value>
+                                </Setter>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
     <Grid ClipToBounds="True">
-        <!-- Modern Dynamic-Island / Fluent Glass Top Capsule -->
-        <Border x:Name="DockPanel"
-                Height="64"
+        <!-- Whisper-Thin Minimal Resting Notch (visible only when collapsed) -->
+        <Border x:Name="RestingNotch"
+                Width="64"
+                Height="5"
                 VerticalAlignment="Top"
-                Margin="16,0,16,0"
-                Background="{StaticResource GlassDockBackgroundBrush}"
-                BorderBrush="{StaticResource GlassRimBorderBrush}"
+                HorizontalAlignment="Center"
+                CornerRadius="0,0,5,5"
+                Background="#CC161A23"
+                BorderBrush="#38FFFFFF"
                 BorderThickness="1,0,1,1"
-                CornerRadius="0,0,22,22">
+                Opacity="0.9">
+            <Border Width="28"
+                    Height="2"
+                    CornerRadius="1"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    Background="#C8FFFFFF"/>
+        </Border>
+
+        <!-- Floating Concentric Stadium Pill (glides down cleanly on hover) -->
+        <Border x:Name="DockPanel"
+                Height="42"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Top"
+                Padding="4"
+                CornerRadius="21"
+                BorderThickness="1"
+                BorderBrush="#2EFFFFFF"
+                Opacity="0">
+            <Border.Background>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                    <GradientStop Color="#F21A1F2B" Offset="0.0"/>
+                    <GradientStop Color="#F412161F" Offset="1.0"/>
+                </LinearGradientBrush>
+            </Border.Background>
             <Border.RenderTransform>
-                <TranslateTransform x:Name="DockTranslate" Y="-54"/>
+                <TranslateTransform x:Name="DockTranslate" Y="-46"/>
             </Border.RenderTransform>
             <Border.Effect>
-                <DropShadowEffect BlurRadius="22" ShadowDepth="5" Opacity="0.58" Color="#000000"/>
+                <DropShadowEffect BlurRadius="20" ShadowDepth="4" Opacity="0.45" Color="#000000"/>
             </Border.Effect>
 
             <Border.ContextMenu>
@@ -43,135 +159,45 @@
                 </ContextMenu>
             </Border.ContextMenu>
 
-            <Grid>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="*"/>
-                    <RowDefinition Height="10"/>
-                </Grid.RowDefinitions>
-
-                <!-- Subtle Inner Top Glass Sheen -->
-                <Border Grid.Row="0"
-                        Grid.RowSpan="2"
-                        CornerRadius="0,0,21,21"
-                        IsHitTestVisible="False">
-                    <Border.Background>
-                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                            <GradientStop Color="#16FFFFFF" Offset="0.0"/>
-                            <GradientStop Color="#00FFFFFF" Offset="0.45"/>
-                            <GradientStop Color="#0AFFFFFF" Offset="1.0"/>
-                        </LinearGradientBrush>
-                    </Border.Background>
-                </Border>
-
-                <!-- Action Content Row (fades smoothly on expand) -->
-                <Grid x:Name="ContentRow"
-                      Grid.Row="0"
-                      Opacity="0.0"
-                      Margin="14,7,14,1">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="*"/>
-                    </Grid.ColumnDefinitions>
-
-                    <!-- Minimal Brand Emblem -->
-                    <Border Grid.Column="0"
-                            Width="30"
-                            Height="30"
-                            CornerRadius="9"
-                            Background="#16FFFFFF"
-                            BorderBrush="#22FFFFFF"
-                            BorderThickness="1"
-                            VerticalAlignment="Center"
-                            ToolTip="ClipPress — Captura rápida">
-                        <Grid>
-                            <Path Data="M4,8 L4,4 L8,4 M16,4 L20,4 L20,8 M4,16 L4,20 L8,20 M16,20 L20,20 L20,16"
-                                  Stroke="{StaticResource HandleGlowGradientBrush}"
-                                  StrokeThickness="2"
-                                  StrokeStartLineCap="Round"
-                                  StrokeEndLineCap="Round"
-                                  Width="15"
-                                  Height="15"
-                                  Stretch="Uniform"/>
-                            <Ellipse Width="4.5" Height="4.5" Fill="White"/>
-                        </Grid>
-                    </Border>
-
-                    <!-- Soft Vertical Separator -->
-                    <Border Grid.Column="1"
-                            Width="1"
-                            Height="22"
-                            Background="#20FFFFFF"
-                            Margin="11,0,11,0"
-                            VerticalAlignment="Center"/>
-
-                    <!-- Primary + Secondary Actions -->
-                    <StackPanel Grid.Column="2"
-                                Orientation="Horizontal"
-                                HorizontalAlignment="Center"
-                                VerticalAlignment="Center">
-
-                        <Button x:Name="CaptureButton"
-                                Style="{StaticResource PrimaryDockButtonStyle}"
-                                Click="OnCaptureButtonClick"
-                                Margin="0,0,8,0"
-                                Padding="15,7"
-                                ToolTip="Capturar ventana o región">
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <Path Data="M3,6 L3,3 L6.5,3 M13.5,3 L17,3 L17,6 M3,11 L3,14 L6.5,14 M13.5,14 L17,14 L17,11 M10,5.5 A3,3 0 1 0 10,11.5 A3,3 0 1 0 10,5.5 Z"
-                                      Stroke="White"
-                                      StrokeThickness="1.65"
-                                      StrokeStartLineCap="Round"
-                                      StrokeEndLineCap="Round"
-                                      Width="16"
-                                      Height="14"
-                                      Stretch="Uniform"
-                                      Margin="0,0,7,0"/>
-                                <TextBlock Text="Capturar"
-                                           VerticalAlignment="Center"
-                                           FontWeight="SemiBold"/>
-                            </StackPanel>
-                        </Button>
-
-                        <Button x:Name="HistoryButton"
-                                Style="{StaticResource SecondaryDockButtonStyle}"
-                                Click="OnHistoryButtonClick"
-                                Padding="13,7"
-                                ToolTip="Abrir bandeja de capturas">
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <Path Data="M3,4.5 H14.5 V12.5 H3 Z M6,2.2 H16.5 V9.5 M5.5,10 L8,7.4 L10.2,9.4 L11.8,8 L13.2,10"
-                                      Stroke="{StaticResource TextPrimaryBrush}"
-                                      StrokeThickness="1.45"
-                                      StrokeStartLineCap="Round"
-                                      StrokeEndLineCap="Round"
-                                      StrokeLineJoin="Round"
-                                      Width="15"
-                                      Height="13.5"
-                                      Stretch="Uniform"
-                                      Margin="0,0,7,0"/>
-                                <TextBlock Text="Bandeja"
-                                           VerticalAlignment="Center"/>
-                            </StackPanel>
-                        </Button>
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Button x:Name="CaptureButton"
+                        Style="{StaticResource PillPrimaryActionStyle}"
+                        Click="OnCaptureButtonClick"
+                        Margin="0,0,3,0"
+                        ToolTip="Capturar ventana o región">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Path Data="M2.5,5.5 L2.5,2.5 L5.5,2.5 M11.5,2.5 L14.5,2.5 L14.5,5.5 M2.5,9.5 L2.5,12.5 L5.5,12.5 M11.5,12.5 L14.5,12.5 L14.5,9.5 M8.5,5 A2.5,2.5 0 1 0 8.5,10 A2.5,2.5 0 1 0 8.5,5 Z"
+                              Stroke="White"
+                              StrokeThickness="1.5"
+                              StrokeStartLineCap="Round"
+                              StrokeEndLineCap="Round"
+                              Width="14"
+                              Height="12.5"
+                              Stretch="Uniform"
+                              Margin="0,0,6,0"/>
+                        <TextBlock Text="Capturar" VerticalAlignment="Center"/>
                     </StackPanel>
-                </Grid>
+                </Button>
 
-                <!-- Luminous Pill Handle (resting top-edge indicator) -->
-                <Border x:Name="HandlePill"
-                        Grid.Row="1"
-                        Width="56"
-                        Height="3.5"
-                        CornerRadius="2"
-                        HorizontalAlignment="Center"
-                        VerticalAlignment="Center"
-                        Margin="0,0,0,1"
-                        Background="{StaticResource HandleGlowGradientBrush}"
-                        Opacity="0.95">
-                    <Border.Effect>
-                        <DropShadowEffect BlurRadius="8" ShadowDepth="0" Color="#FF4D5A" Opacity="0.65"/>
-                    </Border.Effect>
-                </Border>
-            </Grid>
+                <Button x:Name="HistoryButton"
+                        Style="{StaticResource PillGhostActionStyle}"
+                        Click="OnHistoryButtonClick"
+                        ToolTip="Abrir bandeja de capturas">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Path Data="M2,4 H12.5 V11.5 H2 Z M5,1.8 H14.5 V8.8 M4.5,9.2 L6.8,6.8 L8.8,8.6 L10.2,7.4 L11.4,9.2"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                              StrokeThickness="1.35"
+                              StrokeStartLineCap="Round"
+                              StrokeEndLineCap="Round"
+                              StrokeLineJoin="Round"
+                              Width="14"
+                              Height="12.5"
+                              Stretch="Uniform"
+                              Margin="0,0,6,0"/>
+                        <TextBlock Text="Bandeja" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+            </StackPanel>
         </Border>
     </Grid>
 </Window>
