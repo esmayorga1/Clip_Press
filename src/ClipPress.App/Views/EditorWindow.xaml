@@ -506,16 +506,18 @@
                             <!-- Card 1: Color Palette (4x2 clean grid) -->
                             <Border x:Name="ColorSectionCard" Style="{StaticResource InspectorCardStyle}">
                                 <StackPanel>
-                                    <DockPanel Margin="0,0,0,9">
+                                    <DockPanel LastChildFill="False" Margin="0,0,0,10">
                                         <TextBlock DockPanel.Dock="Left"
                                                    Text="COLOR"
+                                                   VerticalAlignment="Center"
                                                    Style="{StaticResource InspectorSectionTitleStyle}"/>
                                         <TextBlock x:Name="ActiveColorNameText"
                                                    DockPanel.Dock="Right"
                                                    Text="Rojo"
+                                                   VerticalAlignment="Center"
                                                    Foreground="{StaticResource TextPrimaryBrush}"
                                                    FontFamily="Segoe UI Variable Text, Segoe UI"
-                                                   FontSize="11"
+                                                   FontSize="11.5"
                                                    FontWeight="Medium"/>
                                     </DockPanel>
                                     <UniformGrid x:Name="ColorPalettePanel"
@@ -527,17 +529,19 @@
                             <!-- Card 2: Customizable Size Stepper + Quick Preset Chips -->
                             <Border x:Name="SizeSectionCard" Style="{StaticResource InspectorCardStyle}">
                                 <StackPanel>
-                                    <DockPanel Margin="0,0,0,9">
+                                    <DockPanel LastChildFill="False" Margin="0,0,0,10">
                                         <TextBlock x:Name="SizeMetricLabel"
                                                    DockPanel.Dock="Left"
                                                    Text="GROSOR DE LÍNEA"
+                                                   VerticalAlignment="Center"
                                                    Style="{StaticResource InspectorSectionTitleStyle}"/>
                                         <TextBlock x:Name="SizeRangeHintText"
                                                    DockPanel.Dock="Right"
                                                    Text="1–24 px"
+                                                   VerticalAlignment="Center"
                                                    Foreground="#FF6E798E"
                                                    FontFamily="Consolas"
-                                                   FontSize="10"/>
+                                                   FontSize="10.5"/>
                                     </DockPanel>
 
                                     <!-- Stepper Row -->
@@ -630,13 +634,15 @@
                                     Style="{StaticResource InspectorCardStyle}"
                                     Visibility="Collapsed">
                                 <StackPanel>
-                                    <DockPanel Margin="0,0,0,8">
+                                    <DockPanel LastChildFill="False" Margin="0,0,0,10">
                                         <TextBlock DockPanel.Dock="Left"
                                                    Text="RECORTE"
+                                                   VerticalAlignment="Center"
                                                    Style="{StaticResource InspectorSectionTitleStyle}"/>
                                         <TextBlock x:Name="CropPreviewSizeText"
                                                    DockPanel.Dock="Right"
                                                    Text=""
+                                                   VerticalAlignment="Center"
                                                    Foreground="{StaticResource TextPrimaryBrush}"
                                                    FontFamily="Consolas"
                                                    FontSize="10.5"/>
