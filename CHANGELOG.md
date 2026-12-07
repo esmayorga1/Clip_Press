@@ -2,6 +2,15 @@
 
 Todos los cambios relevantes de **ClipPress** se documentan en este archivo siguiendo [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y [Semantic Versioning](https://semver.org/).
 
+## [1.3.0] - 2026-12-06
+
+### Added
+- **Atajo de Captura Personalizable (`Impr Pant` por defecto)**:
+  - `HotkeyBinding`, `AppSettings` y `FileSettingsRepository` (`%LocalAppData%\ClipPress\settings.json`) usando **`Impr Pant` (`PrintScreen`)** como tecla por defecto.
+  - `GlobalHotkeyService` con respaldo automático `WH_KEYBOARD_LL` para interceptar `Impr Pant` de forma prioritaria incluso si Windows Snipping Tool o Screenpresso la tenían reservada, y soporte de recarga en vivo sin reiniciar.
+  - `ShortcutSettingsWindow`: grabador interactivo de teclas y combinaciones (`Impr Pant`, `Ctrl+Shift+S`, `F9`, etc.) accesible desde la bandeja del sistema y el menú contextual de la barra superior.
+  - Pruebas unitarias en `HotkeySettingsTests` (41 pruebas totales superadas).
+
 ## [1.2.0] - 2026-12-06
 
 ### Added

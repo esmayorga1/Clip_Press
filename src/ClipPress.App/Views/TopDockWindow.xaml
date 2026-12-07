@@ -153,6 +153,7 @@
                 <ContextMenu>
                     <MenuItem Header="Capturar pantalla" Click="OnCaptureMenuClick"/>
                     <MenuItem Header="Abrir bandeja inferior" Click="OnHistoryMenuClick"/>
+                    <MenuItem Header="Configurar atajo de captura..." Click="OnConfigureShortcutMenuClick"/>
                     <Separator/>
                     <MenuItem Header="Ocultar barra superior" Click="OnHideDockMenuClick"/>
                     <MenuItem Header="Salir de ClipPress" Click="OnExitMenuClick"/>
