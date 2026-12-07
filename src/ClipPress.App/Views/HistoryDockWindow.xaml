@@ -72,7 +72,7 @@
                                 Padding="9,3.5"
                                 Margin="0,0,6,0"
                                 Click="OnNewCaptureClick"
-                                ToolTip="Nueva captura (Ctrl+Shift+S)"/>
+                                ToolTip="Nueva captura (Impr Pant)"/>
 
                         <Button Style="{StaticResource SecondaryDockButtonStyle}"
                                 Content="Cerrar"
@@ -152,7 +152,8 @@
                                FontSize="13"
                                FontWeight="SemiBold"
                                HorizontalAlignment="Center"/>
-                    <TextBlock Text="Pulsa + Capturar, acerca el mouse arriba o presiona Ctrl+Shift+S."
+                    <TextBlock x:Name="EmptyStateHintText"
+                               Text="Pulsa + Capturar, acerca el mouse arriba o presiona Impr Pant."
                                Foreground="{StaticResource TextMutedBrush}"
                                FontFamily="Segoe UI"
                                FontSize="11.5"

@@ -79,7 +79,18 @@ public partial class HistoryDockWindow : Window
         await RefreshCapturesAsync();
     }
 
-    public async Task ShowAndRefreshAsync(string? highlightCaptureId = null)
+    public void SetCaptureShortcutLabel(string captureShortcut)
+    {
+        if (string.IsNullOrWhiteSpace(captureShortcut))
+        {
+            return;
+        }
+
+        NewCaptureButton.ToolTip = $"Nueva captura ({captureShortcut})";
+        EmptyStateHintText.Text = $"Pulsa + Capturar, acerca el mouse arriba o presiona {captureShortcut}.";
+    }
+
+    public async Task ShowAndRefreshAsync(string? highlightCaptureId = null, string? feedbackMessage = null)
     {
         if (!_hasCustomPosition)
         {
@@ -93,6 +104,16 @@ public partial class HistoryDockWindow : Window
 
         Activate();
         await RefreshCapturesAsync(highlightCaptureId);
+
+        if (!string.IsNullOrWhiteSpace(highlightCaptureId))
+        {
+            ThumbScrollViewer.ScrollToTop();
+        }
+
+        if (!string.IsNullOrWhiteSpace(feedbackMessage))
+        {
+            ShowFeedback(feedbackMessage);
+        }
     }
 
     public async Task RefreshCapturesAsync(string? selectOnlyId = null)

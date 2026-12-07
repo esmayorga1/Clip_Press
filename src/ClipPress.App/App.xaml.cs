@@ -42,6 +42,7 @@ public partial class App : Application
     private ClipPressIpcServer? _ipcServer;
     private bool _isCapturing;
     private bool _isConfiguringShortcut;
+    private bool _isExiting;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -136,6 +137,7 @@ public partial class App : Application
         string historyShortcut = _hotkeyService.HistoryShortcutLabel;
         _topDockWindow?.SetShortcutTooltips(captureShortcut, historyShortcut);
         _trayIconService?.UpdateShortcutLabels(captureShortcut, historyShortcut);
+        _historyDockWindow?.SetCaptureShortcutLabel(captureShortcut);
     }
 
     private void HandleConfigureShortcut()
@@ -184,6 +186,7 @@ public partial class App : Application
 
         _isCapturing = true;
         CaptureItem? newCapture = null;
+        bool copiedToClipboard = false;
         bool historyWasVisible = _historyDockWindow?.IsVisible == true;
 
         try
@@ -218,7 +221,7 @@ public partial class App : Application
                 byte[] thumbBytes = ScreenCaptureService.CreateThumbnailPng(pngBytes);
                 await File.WriteAllBytesAsync(newCapture.ThumbnailPath, thumbBytes);
 
-                CopyCaptureDualSafe(newCapture);
+                copiedToClipboard = TryCopyCaptureDualSafe(newCapture);
             }
         }
         catch (Exception ex)
@@ -235,12 +238,13 @@ public partial class App : Application
 
         if (newCapture is not null)
         {
-            if (historyWasVisible && _historyDockWindow is not null)
+            if (_historyDockWindow is not null)
             {
-                await _historyDockWindow.RefreshCapturesAsync(newCapture.Id);
+                string feedback = copiedToClipboard
+                    ? "✓ Capturada y copiada — Ctrl+V, Copiar o Editar"
+                    : "✓ Captura guardada — clic en Copiar o Editar";
+                await _historyDockWindow.ShowAndRefreshAsync(newCapture.Id, feedback);
             }
-
-            OpenEditorForCapture(newCapture);
         }
         else if (historyWasVisible && _historyDockWindow is not null)
         {
@@ -275,6 +279,13 @@ public partial class App : Application
             return;
         }
 
+        bool reopenHistoryOnClose = _historyDockWindow?.IsVisible == true;
+        if (reopenHistoryOnClose)
+        {
+            _historyDockWindow?.Hide();
+        }
+
+        string latestCaptureId = capture.Id;
         var editor = new EditorWindow(
             capture,
             _captureRepository,
@@ -283,6 +294,7 @@ public partial class App : Application
 
         editor.CaptureSaved += async (_, savedItem) =>
         {
+            latestCaptureId = savedItem.Id;
             CopyCaptureDualSafe(savedItem);
             if (_historyDockWindow is not null && _historyDockWindow.IsVisible)
             {
@@ -290,21 +302,33 @@ public partial class App : Application
             }
         };
 
+        editor.Closed += async (_, _) =>
+        {
+            if (!_isExiting && reopenHistoryOnClose && _historyDockWindow is not null)
+            {
+                await _historyDockWindow.ShowAndRefreshAsync(latestCaptureId);
+            }
+        };
+
         editor.Show();
         editor.Activate();
     }
 
-    private void CopyCaptureDualSafe(CaptureItem capture)
+    private void CopyCaptureDualSafe(CaptureItem capture) => _ = TryCopyCaptureDualSafe(capture);
+
+    private bool TryCopyCaptureDualSafe(CaptureItem capture)
     {
         try
         {
             _clipboardService?.CopySingleCapture(capture);
+            return true;
         }
         catch (Exception ex)
         {
             _trayIconService?.ShowNotification(
                 "Portapapeles ocupado",
                 $"La captura se guardó, pero no se pudo copiar: {ex.Message}");
+            return false;
         }
     }
 
@@ -404,6 +428,7 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        _isExiting = true;
         _ipcServer?.Dispose();
         _historyDockWindow?.Close();
         _topDockWindow?.Close();
