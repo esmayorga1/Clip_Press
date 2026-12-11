@@ -12,7 +12,7 @@ Este repositorio contiene **ClipPress**, una aplicación nativa de Windows (`.NE
   ```
 - **CLI JSON determinista**:
   ```text
-  publish\win-x64\ClipPress.Cli.exe <status|windows|capture|list|get|annotate|copy|open|history|refresh|interactive|delete>
+  publish\win-x64\ClipPress.Cli.exe <status|windows|capture|import|list|get|annotate|copy|open|history|refresh|interactive|delete>
   ```
 - **Almacenamiento local de capturas no destructivas**:
   `%LocalAppData%\ClipPress\Captures\<captureId>\` (`original.png`, `annotations.json`, `ClipPress_*.png`, `thumb.png`, `metadata.json`).

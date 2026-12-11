@@ -49,7 +49,7 @@ public sealed class McpServerTests : IDisposable
     }
 
     [Fact]
-    public async Task ToolsList_ExposesAllNineClipPressTools()
+    public async Task ToolsList_ExposesAllTenClipPressTools()
     {
         string? raw = await _server.HandleMessageAsync(
             "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\",\"params\":{}}");
@@ -64,13 +64,63 @@ public sealed class McpServerTests : IDisposable
         Assert.Contains("clippress_status", tools);
         Assert.Contains("clippress_list_windows", tools);
         Assert.Contains("clippress_capture", tools);
+        Assert.Contains("clippress_import_image", tools);
         Assert.Contains("clippress_list_captures", tools);
         Assert.Contains("clippress_get_capture", tools);
         Assert.Contains("clippress_annotate_workflow", tools);
         Assert.Contains("clippress_copy_to_clipboard", tools);
         Assert.Contains("clippress_control_ui", tools);
         Assert.Contains("clippress_delete_capture", tools);
-        Assert.Equal(9, tools.Count);
+        Assert.Equal(10, tools.Count);
+    }
+
+    [Fact]
+    public async Task ToolsCall_ImportImageWithBase64AndInlineAnnotations_CreatesEditableCapture()
+    {
+        byte[] samplePng = CreateWhitePng(360, 220);
+        string dataUri = "data:image/png;base64," + Convert.ToBase64String(samplePng);
+
+        string callJson = JsonSerializer.Serialize(new
+        {
+            jsonrpc = "2.0",
+            id = "req-import",
+            method = "tools/call",
+            @params = new
+            {
+                name = "clippress_import_image",
+                arguments = new
+                {
+                    base64 = dataUri,
+                    title = "Diagrama desde MCP",
+                    annotations = new
+                    {
+                        add = new object[]
+                        {
+                            new { type = "box", x = 20, y = 25, width = 140, height = 55, color = "blue" },
+                            new { type = "step", x = 10, y = 40, color = "red" }
+                        }
+                    }
+                }
+            }
+        });
+
+        string? raw = await _server.HandleMessageAsync(callJson);
+        Assert.NotNull(raw);
+
+        using var respDoc = JsonDocument.Parse(raw!);
+        var result = respDoc.RootElement.GetProperty("result");
+        Assert.False(result.GetProperty("isError").GetBoolean());
+
+        string payloadText = result.GetProperty("content")[0].GetProperty("text").GetString()!;
+        using var payload = JsonDocument.Parse(payloadText);
+        Assert.True(payload.RootElement.GetProperty("success").GetBoolean());
+        Assert.Equal(1, payload.RootElement.GetProperty("count").GetInt32());
+
+        var cap = payload.RootElement.GetProperty("capture");
+        Assert.Equal("Diagrama desde MCP", cap.GetProperty("sourceWindowTitle").GetString());
+        Assert.Equal(2, cap.GetProperty("annotationCount").GetInt32());
+        Assert.Equal(360, cap.GetProperty("width").GetInt32());
+        Assert.Equal(220, cap.GetProperty("height").GetInt32());
     }
 
     [Fact]

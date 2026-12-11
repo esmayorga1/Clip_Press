@@ -88,7 +88,8 @@ public partial class App : Application
         _hotkeyService = new GlobalHotkeyService(_appSettings);
         _trayIconService = new TrayIconService();
         _topDockWindow = new TopDockWindow();
-        _historyDockWindow = new HistoryDockWindow(_captureRepository, _clipboardService);
+        var imageImportService = new ImageImportService(_captureRepository, _annotationRenderer);
+        _historyDockWindow = new HistoryDockWindow(_captureRepository, _clipboardService, imageImportService);
         _updateService = new GitHubAppUpdateService();
         _backgroundUpdateCts = new CancellationTokenSource();
 
@@ -99,6 +100,7 @@ public partial class App : Application
         _hotkeyService.HistoryRequested += (_, _) => _ = HandleHistoryRequestedAsync();
 
         _topDockWindow.CaptureClicked += (_, _) => _ = HandleCaptureRequestedAsync();
+        _topDockWindow.ImportImagesRequested += (_, _) => _ = HandleImportImagesAsync();
         _topDockWindow.HistoryClicked += (_, _) => _ = HandleHistoryRequestedAsync();
         _topDockWindow.ConfigureShortcutRequested += (_, _) => HandleConfigureShortcut();
         _topDockWindow.ConfigureStorageRequested += (_, _) => _ = HandleConfigureStorageFolderAsync();
@@ -107,6 +109,7 @@ public partial class App : Application
         _topDockWindow.ExitRequested += (_, _) => Shutdown(0);
 
         _trayIconService.CaptureRequested += (_, _) => _ = HandleCaptureRequestedAsync();
+        _trayIconService.ImportImagesRequested += (_, _) => _ = HandleImportImagesAsync();
         _trayIconService.EditLastCaptureRequested += (_, _) => _ = HandleEditLastCaptureAsync();
         _trayIconService.HistoryRequested += (_, _) => _ = HandleHistoryRequestedAsync();
         _trayIconService.OpenFolderRequested += (_, _) => _ = HandleOpenCapturesFolderAsync();
@@ -565,6 +568,16 @@ public partial class App : Application
         }
 
         await _historyDockWindow.ToggleAsync();
+    }
+
+    private async Task HandleImportImagesAsync()
+    {
+        if (_historyDockWindow is null)
+        {
+            return;
+        }
+
+        await _historyDockWindow.PromptAndImportImagesAsync();
     }
 
     private async Task HandleOpenCapturesFolderAsync()

@@ -72,6 +72,29 @@ public interface IAnnotationRenderer
 }
 
 /// <summary>
+/// Imports external image files or raw image bytes into ClipPress's non-destructive repository
+/// so they appear in the tray and can be edited with all vector annotation tools.
+/// </summary>
+public interface IImageImportService
+{
+    bool IsSupportedImageFile(string filePath);
+
+    Task<CaptureItem> ImportFromFileAsync(
+        string filePath,
+        string? title = null,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<CaptureItem>> ImportFromFilesAsync(
+        IEnumerable<string> filePaths,
+        CancellationToken cancellationToken = default);
+
+    Task<CaptureItem> ImportFromBytesAsync(
+        byte[] imageBytes,
+        string? title = null,
+        CancellationToken cancellationToken = default);
+}
+
+/// <summary>
 /// Checks for newer releases and orchestrates automatic download, integrity verification,
 /// and installation of ClipPress updates.
 /// </summary>

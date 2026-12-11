@@ -82,6 +82,9 @@ public static class Program
                 case "capture":
                     return await HandleCaptureAsync(facade, rest);
 
+                case "import":
+                    return await HandleImportAsync(facade, rest);
+
                 case "list":
                 {
                     int limit = GetIntOption(rest, "--limit") ?? 25;
@@ -216,6 +219,71 @@ public static class Program
             success = true,
             copiedToClipboard = copy,
             capture
+        });
+        return 0;
+    }
+
+    private static async Task<int> HandleImportAsync(ClipPressAutomationFacade facade, string[] args)
+    {
+        bool copy = HasFlag(args, "--copy");
+        bool showTray = HasFlag(args, "--show-tray");
+        bool openEditor = HasFlag(args, "--open");
+        string? title = GetOptionValue(args, "--title");
+        string? base64 = GetOptionValue(args, "--base64");
+        string? annotationsJson = GetOptionValue(args, "--annotations");
+        string? annotationsFile = GetOptionValue(args, "--annotations-file");
+
+        AnnotationBatchRequest? annotations = null;
+        if (!string.IsNullOrWhiteSpace(annotationsFile))
+        {
+            string rawJson = await File.ReadAllTextAsync(annotationsFile);
+            annotations = JsonSerializer.Deserialize<AnnotationBatchRequest>(rawJson, InputJsonOptions);
+        }
+        else if (!string.IsNullOrWhiteSpace(annotationsJson))
+        {
+            annotations = JsonSerializer.Deserialize<AnnotationBatchRequest>(annotationsJson, InputJsonOptions);
+        }
+
+        var valueFlags = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "--title", "--base64", "--annotations", "--annotations-file"
+        };
+
+        var filePaths = new List<string>();
+        for (int i = 0; i < args.Length; i++)
+        {
+            string token = args[i];
+            if (valueFlags.Contains(token))
+            {
+                i++; // skip option value
+                continue;
+            }
+
+            if (token.StartsWith('-'))
+            {
+                continue;
+            }
+
+            filePaths.Add(token);
+        }
+
+        var result = await facade.ImportImagesAsync(new ImportImageRequestOptions(
+            Paths: filePaths,
+            Base64Image: base64,
+            Title: title,
+            Annotations: annotations,
+            CopyToClipboard: copy,
+            ShowTray: showTray,
+            OpenEditor: openEditor));
+
+        WriteJson(new
+        {
+            success = true,
+            count = result.Captures.Count,
+            copiedToClipboard = result.CopiedToClipboard,
+            guiNotified = result.GuiNotified,
+            capture = result.Captures.Count == 1 ? result.Captures[0] : null,
+            captures = result.Captures
         });
         return 0;
     }
@@ -496,13 +564,15 @@ public static class Program
     private static void PrintHelp()
     {
         Console.WriteLine(
-@"ClipPress.Cli v1.1.0 — Interfaz CLI JSON para Agentes de IA
+@"ClipPress.Cli v1.4.0 — Interfaz CLI JSON para Agentes de IA
 
 Comandos:
   status                                  Estado del repositorio, monitores y GUI
   windows [--children]                    Lista ventanas visibles y sus coordenadas (x,y,w,h)
   capture [--screen | --window <texto> | --region x,y,w,h] [--monitor N] [--copy]
                                           Captura pantalla, ventana o región y devuelve JSON con rutas
+  import <img1> [img2 ...] [--title ""...""] [--base64 ""...""] [--annotations ""{...}"" | --annotations-file f.json] [--copy] [--show-tray] [--open]
+                                          Importa una o varias imágenes externas (PNG/JPG/BMP/GIF/TIFF/WEBP) a la bandeja listas para editar
   list [--limit N]                        Lista capturas guardadas (más recientes primero)
   get <id|latest>                         Devuelve metadatos y annotations.json completo
   annotate arrow <id|latest> --from x1,y1 --to x2,y2 [--color red] [--thickness 4] [--copy]

@@ -156,7 +156,7 @@ public sealed class ClipPressMcpServer
                 version = ClipPressAutomationFacade.AppVersion
             },
             instructions =
-                "ClipPress controls Windows screenshots, non-destructive vector annotations (arrows, colored boxes, editable text, sequential step numbers 1..N), dual-format clipboard (Word image + Folder/Drive PNG files), and the live ClipPress desktop UI. Typical workflow: 1) clippress_list_windows -> 2) clippress_capture -> 3) inspect renderedImagePath -> 4) clippress_annotate_workflow -> 5) clippress_copy_to_clipboard and/or clippress_control_ui(open_editor)."
+                "ClipPress controls Windows screenshots, external image import (PNG/JPG/BMP/GIF/TIFF/WEBP or base64), non-destructive vector annotations (arrows, colored boxes with 6 backgrounds, editable text, sequential step numbers 1..N, non-destructive crop), dual-format clipboard (Word image + Folder/Drive PNG files), and the live ClipPress desktop UI. Typical workflows: A) Screen capture: clippress_list_windows -> clippress_capture -> inspect renderedImagePath -> clippress_annotate_workflow -> clippress_copy_to_clipboard / clippress_control_ui(open_editor). B) External image editing: clippress_import_image (path/paths/base64, optional inline annotations, showTray/openEditor/copyToClipboard) -> inspect renderedImagePath -> clippress_annotate_workflow -> clippress_copy_to_clipboard / clippress_control_ui(open_editor)."
         };
     }
 
@@ -197,6 +197,34 @@ public sealed class ClipPressMcpServer
                         height = new { type = "integer", description = "Region height in physical pixels (when mode='region')." },
                         monitorIndex = new { type = "integer", description = "Zero-based monitor index (when mode='screen')." },
                         copyToClipboard = new { type = "boolean", description = "If true, immediately copies via Dual Clipboard (Bitmap + PNG + CF_HDROP)." }
+                    }
+                }),
+
+            BuildTool(
+                "clippress_import_image",
+                "Imports one or more external image files (PNG, JPG, JPEG, BMP, GIF, TIFF, WEBP) or a base64 image directly into ClipPress's non-destructive tray so it can be edited with all ClipPress tools (arrows, boxes, text, steps 1..N, crop). Optionally annotates, copies via Dual Clipboard, shows the tray, or opens the live Editor in a single call.",
+                new
+                {
+                    type = "object",
+                    properties = new
+                    {
+                        path = new { type = "string", description = "Local file path of a single image to import." },
+                        paths = new
+                        {
+                            type = "array",
+                            items = new { type = "string" },
+                            description = "Optional list of local image file paths to import as a batch."
+                        },
+                        base64 = new { type = "string", description = "Optional raw base64 or data:image/...;base64,... image payload." },
+                        title = new { type = "string", description = "Optional custom display title shown in the ClipPress tray." },
+                        copyToClipboard = new { type = "boolean", description = "If true, copies imported image(s) via Dual Clipboard (single) or group CF_HDROP (multiple)." },
+                        showTray = new { type = "boolean", description = "If true, shows and refreshes the live ClipPress 3x3 tray highlighting the imported image." },
+                        openEditor = new { type = "boolean", description = "If true, immediately opens the imported image in the live ClipPress Editor Studio." },
+                        annotations = new
+                        {
+                            type = "object",
+                            description = "Optional non-destructive annotation batch ({ add: [...], crop: {...} }) applied immediately after import."
+                        }
                     }
                 }),
 
@@ -377,6 +405,8 @@ public sealed class ClipPressMcpServer
 
                 "clippress_capture" => await ExecuteCaptureToolAsync(args, ct).ConfigureAwait(false),
 
+                "clippress_import_image" => await ExecuteImportImageToolAsync(args, ct).ConfigureAwait(false),
+
                 "clippress_list_captures" => new
                 {
                     capturesDirectory = _facade.CapturesDirectory,
@@ -446,6 +476,64 @@ public sealed class ClipPressMcpServer
             success = true,
             copiedToClipboard = copy,
             capture = item
+        };
+    }
+
+    private async Task<object> ExecuteImportImageToolAsync(JsonElement args, CancellationToken ct)
+    {
+        var paths = new List<string>();
+        string? singlePath = GetString(args, "path");
+        if (!string.IsNullOrWhiteSpace(singlePath))
+        {
+            paths.Add(singlePath);
+        }
+
+        if (args.ValueKind == JsonValueKind.Object
+            && args.TryGetProperty("paths", out var pathsElem)
+            && pathsElem.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var elem in pathsElem.EnumerateArray())
+            {
+                if (elem.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(elem.GetString()))
+                {
+                    paths.Add(elem.GetString()!);
+                }
+            }
+        }
+
+        string? base64 = GetString(args, "base64");
+        string? title = GetString(args, "title");
+        bool copy = GetBool(args, "copyToClipboard") ?? false;
+        bool showTray = GetBool(args, "showTray") ?? false;
+        bool openEditor = GetBool(args, "openEditor") ?? false;
+
+        AnnotationBatchRequest? annotations = null;
+        if (args.ValueKind == JsonValueKind.Object
+            && args.TryGetProperty("annotations", out var annElem)
+            && annElem.ValueKind == JsonValueKind.Object)
+        {
+            annotations = JsonSerializer.Deserialize<AnnotationBatchRequest>(annElem.GetRawText(), InputJsonOptions);
+        }
+
+        var result = await _facade.ImportImagesAsync(
+            new ImportImageRequestOptions(
+                Paths: paths,
+                Base64Image: base64,
+                Title: title,
+                Annotations: annotations,
+                CopyToClipboard: copy,
+                ShowTray: showTray,
+                OpenEditor: openEditor),
+            ct).ConfigureAwait(false);
+
+        return new
+        {
+            success = true,
+            count = result.Captures.Count,
+            copiedToClipboard = result.CopiedToClipboard,
+            guiNotified = result.GuiNotified,
+            capture = result.Captures.Count == 1 ? result.Captures[0] : null,
+            captures = result.Captures
         };
     }
 
@@ -588,13 +676,21 @@ $@"# ClipPress AI Workflow Guide
 - **Captures directory**: `{_facade.CapturesDirectory}`
 - **Non-destructive files per capture**: `original.png` (never modified), `annotations.json` (editable vector layers), `ClipPress_<timestamp>.png` (rendered export for Word/Folders/Drive), `thumb.png`.
 
-## Recommended Step-by-Step Workflow
+## Recommended Step-by-Step Workflows
+
+### A. Capture Live Screen / Window
 1. Call `clippress_list_windows` to find exact window titles, process names, and bounds.
 2. Call `clippress_capture` (`mode: ""window""`, `windowQuery: ""Chrome""`, or `mode: ""screen""` / `""region""`).
 3. Inspect the returned `renderedImagePath` (or `originalImagePath`) to locate exact pixel coordinates (`0..width`, `0..height`) of UI elements.
-4. Call `clippress_annotate_workflow` with `add: [...]` combining `box`, `arrow`, `text`, and `step` (`1, 2, 3...`) in one atomic call.
+4. Call `clippress_annotate_workflow` with `add: [...]` combining `box`, `arrow`, `text`, `step` (`1, 2, 3...`), and optional `crop` in one atomic call.
 5. Call `clippress_copy_to_clipboard` (`captureIds: [""<id>""]` for Word+Drive dual paste, or multiple IDs for Drive/Folder group paste).
-6. Optionally call `clippress_control_ui` with `action: ""open_editor""` or `""show_history""` so the user sees the annotated result live and can tweak or delete any element later.";
+6. Optionally call `clippress_control_ui` with `action: ""open_editor""` or `""show_history""` so the user sees the annotated result live and can tweak or delete any element later.
+
+### B. Import & Edit Any External Image (Local File or Base64)
+1. Call `clippress_import_image` with `path` (or `paths` / `base64`), optional `title`, and optional `showTray: true` or `openEditor: true`.
+   - You can also pass `annotations: {{ add: [...], crop: {{...}} }}` directly inside `clippress_import_image` to import and annotate in ONE atomic call!
+2. Or inspect the returned `renderedImagePath` (`width`, `height`), then call `clippress_annotate_workflow` and `clippress_copy_to_clipboard` / `clippress_control_ui(open_editor)`.
+3. The user's original source file is never modified; ClipPress stores an untouched `original.png` copy with full non-destructive vector layers.";
 
     private static object BuildTool(string name, string description, object inputSchema) => new
     {
