@@ -152,6 +152,7 @@
             <Border.ContextMenu>
                 <ContextMenu>
                     <MenuItem Header="Capturar pantalla" Click="OnCaptureMenuClick"/>
+                    <MenuItem Header="Importar imágenes para editar..." Click="OnImportImagesMenuClick"/>
                     <MenuItem Header="Abrir bandeja inferior" Click="OnHistoryMenuClick"/>
                     <MenuItem Header="Configurar atajo de captura..." Click="OnConfigureShortcutMenuClick"/>
                     <MenuItem Header="Cambiar carpeta de guardado..." Click="OnConfigureStorageMenuClick"/>

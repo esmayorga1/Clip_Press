@@ -48,6 +48,20 @@ public sealed record AnnotateResult(
     AnnotationBatchResult Summary,
     bool CopiedToClipboard);
 
+public sealed record ImportImageRequestOptions(
+    IReadOnlyList<string>? Paths = null,
+    string? Base64Image = null,
+    string? Title = null,
+    AnnotationBatchRequest? Annotations = null,
+    bool CopyToClipboard = false,
+    bool ShowTray = false,
+    bool OpenEditor = false);
+
+public sealed record ImportImagesResult(
+    IReadOnlyList<CaptureItem> Captures,
+    bool CopiedToClipboard,
+    bool GuiNotified);
+
 /// <summary>
 /// Unified automation facade shared by both the JSON CLI and the MCP server.
 /// </summary>
@@ -61,6 +75,7 @@ public sealed class ClipPressAutomationFacade
     private readonly IWindowDetector _windowDetector;
     private readonly SmartClipboardService _clipboardService;
     private readonly ClipPressIpcClient _ipcClient;
+    private readonly ImageImportService _imageImportService;
 
     public ClipPressAutomationFacade(
         ICaptureRepository? repository = null,
@@ -68,7 +83,8 @@ public sealed class ClipPressAutomationFacade
         IScreenCapturer? screenCapturer = null,
         IWindowDetector? windowDetector = null,
         SmartClipboardService? clipboardService = null,
-        ClipPressIpcClient? ipcClient = null)
+        ClipPressIpcClient? ipcClient = null,
+        ImageImportService? imageImportService = null)
     {
         if (repository is not null)
         {
@@ -84,6 +100,7 @@ public sealed class ClipPressAutomationFacade
         _windowDetector = windowDetector ?? new Win32WindowDetector();
         _clipboardService = clipboardService ?? new SmartClipboardService();
         _ipcClient = ipcClient ?? new ClipPressIpcClient();
+        _imageImportService = imageImportService ?? new ImageImportService(_repository, _renderer);
     }
 
     public string CapturesDirectory => _repository.RootDirectory;
@@ -223,6 +240,94 @@ public sealed class ClipPressAutomationFacade
         return item;
     }
 
+    public async Task<ImportImagesResult> ImportImagesAsync(
+        ImportImageRequestOptions options,
+        CancellationToken ct = default)
+    {
+        if (options is null)
+        {
+            throw new ArgumentNullException(nameof(options));
+        }
+
+        var imported = new List<CaptureItem>();
+
+        if (options.Paths is not null && options.Paths.Count > 0)
+        {
+            for (int i = 0; i < options.Paths.Count; i++)
+            {
+                string rawPath = options.Paths[i];
+                if (string.IsNullOrWhiteSpace(rawPath))
+                {
+                    continue;
+                }
+
+                string? perItemTitle = options.Paths.Count == 1 ? options.Title : null;
+                CaptureItem item = await _imageImportService
+                    .ImportFromFileAsync(rawPath, perItemTitle, ct)
+                    .ConfigureAwait(false);
+                imported.Add(item);
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(options.Base64Image))
+        {
+            CaptureItem item = await _imageImportService
+                .ImportFromBase64Async(options.Base64Image, options.Title, ct)
+                .ConfigureAwait(false);
+            imported.Add(item);
+        }
+
+        if (imported.Count == 0)
+        {
+            throw new ArgumentException("Provide at least one image file path ('path'/'paths') or 'base64' image content.");
+        }
+
+        if (options.Annotations is not null)
+        {
+            for (int i = 0; i < imported.Count; i++)
+            {
+                AnnotateResult annotated = await AnnotateBatchAsync(
+                    imported[i].Id,
+                    options.Annotations,
+                    copyToClipboard: false,
+                    ct).ConfigureAwait(false);
+                imported[i] = annotated.Capture;
+            }
+        }
+
+        if (options.CopyToClipboard)
+        {
+            RunOnStaThread(() =>
+            {
+                if (imported.Count == 1)
+                {
+                    _clipboardService.CopySingleCapture(imported[0]);
+                }
+                else
+                {
+                    _clipboardService.CopyMultipleCaptures(imported);
+                }
+            });
+        }
+
+        string latestId = imported[^1].Id;
+        bool guiNotified;
+        if (options.OpenEditor)
+        {
+            guiNotified = await TrySendGuiActionAsync(ClipPressIpcProtocol.ActionOpenEditor, latestId, ct).ConfigureAwait(false);
+        }
+        else if (options.ShowTray)
+        {
+            guiNotified = await TrySendGuiActionAsync(ClipPressIpcProtocol.ActionShowHistory, latestId, ct).ConfigureAwait(false);
+        }
+        else
+        {
+            guiNotified = await TryNotifyGuiRefreshAsync(latestId, ct).ConfigureAwait(false);
+        }
+
+        return new ImportImagesResult(imported, options.CopyToClipboard, guiNotified);
+    }
+
     public async Task<IReadOnlyList<CaptureItem>> ListCapturesAsync(int limit = 25, CancellationToken ct = default)
     {
         var all = await _repository.ListCapturesAsync(ct).ConfigureAwait(false);
@@ -339,13 +444,16 @@ public sealed class ClipPressAutomationFacade
             ?? throw new FileNotFoundException($"Capture '{captureId}' was not found.");
     }
 
-    private async Task<bool> TryNotifyGuiRefreshAsync(string? captureId, CancellationToken ct)
+    private Task<bool> TryNotifyGuiRefreshAsync(string? captureId, CancellationToken ct) =>
+        TrySendGuiActionAsync(ClipPressIpcProtocol.ActionRefreshHistory, captureId, ct);
+
+    private async Task<bool> TrySendGuiActionAsync(string action, string? captureId, CancellationToken ct)
     {
         try
         {
             var resp = await _ipcClient.SendAsync(
-                new IpcRequest(ClipPressIpcProtocol.ActionRefreshHistory, captureId),
-                timeoutMs: 300,
+                new IpcRequest(action, captureId),
+                timeoutMs: 350,
                 ct).ConfigureAwait(false);
             return resp.Success;
         }

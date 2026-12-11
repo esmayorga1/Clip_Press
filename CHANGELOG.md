@@ -5,6 +5,11 @@ Todos los cambios relevantes de **ClipPress** se documentan en este archivo sigu
 ## [1.4.0] - 2026-12-07
 
 ### Added
+- **Importación de Imágenes Externas y Potenciación para Agentes de IA**:
+  - `ImageImportRules` (`ClipPress.Core`) e `ImageImportService` (`ClipPress.Infrastructure`): importación no destructiva de imágenes externas (`PNG`, `JPG`, `JPEG`, `BMP`, `GIF`, `TIFF`, `WEBP`) o payloads `base64` (con normalización EXIF y sin modificar el archivo original).
+  - **Arrastre directo (Drag & Drop)** de una o varias imágenes sobre la Bandeja 3×3 con overlay visual de zona de soltado, botón **`+ Imagen`**, pegado directo **`Ctrl+V`** desde el portapapeles y accesos **`Importar imágenes para editar...`** en la bandeja del sistema y barra superior.
+  - Nuevo comando CLI `ClipPress.Cli.exe import <archivos...> [--title] [--base64] [--annotations] [--copy] [--show-tray] [--open]` y nueva herramienta MCP **`clippress_import_image`** (10 herramientas MCP totales) para que cualquier agente de IA importe, anote y abra imágenes externas en una sola llamada atómica.
+  - Pruebas unitarias en `ImageImportTests` y `McpServerTests`.
 - **Actualización Automática desde la App (GitHub Releases)**:
   - Modelos de dominio y comparador SemVer puro en `ClipPress.Core` (`AppUpdateInfo`, `UpdateCheckResult`, `UpdateApplyResult`, `UpdateVersionComparer` con selección inteligente de paquete Windows x64, validación de hosts HTTPS de GitHub y parser SHA-256).
   - `GitHubAppUpdateService` en `ClipPress.Infrastructure`: consulta `/repos/esmayorga1/Clip_Press/releases/latest`, descarga el paquete ZIP con progreso en tiempo real, valida firma SHA-256, protege contra Zip Slip y lanza un actualizador atómico con respaldo/rollback automático y reinicio (`--updated-from`).

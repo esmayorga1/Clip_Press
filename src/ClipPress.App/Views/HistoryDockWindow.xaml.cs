@@ -13,7 +13,9 @@ using System.Windows.Shapes;
 using System.Windows.Threading;
 using ClipPress.Core.Interfaces;
 using ClipPress.Core.Models;
+using ClipPress.Core.Services;
 using ClipPress.Infrastructure.Clipboard;
+using ClipPress.Infrastructure.Storage;
 using Microsoft.Win32;
 using Path = System.IO.Path;
 
@@ -28,7 +30,8 @@ public partial class HistoryDockWindow : Window
 {
     private const double DefaultTrayWidth = 660;
     private const double DefaultTrayHeight = 556;
-    private const string DefaultHintText = "Clic: seleccionar  •  Hover: Copiar / Editar  •  Ctrl+C: copiar";
+    private const string InternalDragFormat = "ClipPress.InternalDrag";
+    private const string DefaultHintText = "Arrastra imágenes aquí o Ctrl+V  •  Hover: Copiar / Editar  •  Ctrl+C: copiar";
 
     private static readonly SolidColorBrush CardRestingBg = CreateFrozenBrush(Color.FromRgb(22, 27, 38));
     private static readonly SolidColorBrush CardHoverBg = CreateFrozenBrush(Color.FromRgb(30, 37, 52));
@@ -55,6 +58,7 @@ public partial class HistoryDockWindow : Window
 
     private readonly ICaptureRepository _repository;
     private readonly SmartClipboardService _clipboardService;
+    private readonly IImageImportService _imageImportService;
     private readonly DispatcherTimer _feedbackResetTimer;
 
     private readonly List<CaptureItem> _items = new();
@@ -65,6 +69,8 @@ public partial class HistoryDockWindow : Window
     private int _lastClickedIndex = -1;
     private Point _dragOrigin;
     private bool _dragArmed;
+    private bool _isDraggingOut;
+    private bool _isImporting;
     private string? _dragCandidateId;
     private string? _deferredSingleSelectId;
     private int _deferredSingleSelectIndex = -1;
@@ -74,12 +80,16 @@ public partial class HistoryDockWindow : Window
     public event EventHandler? ConfigureStorageRequested;
     public event EventHandler? CheckUpdatesRequested;
 
-    public HistoryDockWindow(ICaptureRepository repository, SmartClipboardService clipboardService)
+    public HistoryDockWindow(
+        ICaptureRepository repository,
+        SmartClipboardService clipboardService,
+        IImageImportService? imageImportService = null)
     {
         InitializeComponent();
 
         _repository = repository ?? throw new ArgumentNullException(nameof(repository));
         _clipboardService = clipboardService ?? throw new ArgumentNullException(nameof(clipboardService));
+        _imageImportService = imageImportService ?? new ImageImportService(_repository);
 
         _feedbackResetTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4.5) };
         _feedbackResetTimer.Tick += (_, _) =>
@@ -119,7 +129,7 @@ public partial class HistoryDockWindow : Window
         }
 
         NewCaptureButton.ToolTip = $"Nueva captura ({captureShortcut})";
-        EmptyStateHintText.Text = $"Pulsa + Capturar, acerca el mouse arriba o presiona {captureShortcut}.";
+        EmptyStateHintText.Text = $"Pulsa + Capturar ({captureShortcut}), arrastra imágenes aquí o pega con Ctrl+V.";
     }
 
     public void SetUpdateStatus(AppUpdateInfo? updateInfo, string currentVersion)
@@ -663,12 +673,23 @@ public partial class HistoryDockWindow : Window
         try
         {
             var dataObject = _clipboardService.BuildGroupDataObject(selected);
+            dataObject.SetData(InternalDragFormat, true);
             string dragLabel = selected.Count == 1
                 ? "Arrastrando 1 archivo..."
                 : $"Arrastrando {selected.Count} archivos a carpeta / OneDrive / Drive...";
             ShowFeedback(dragLabel);
 
-            DragDropEffects result = DragDrop.DoDragDrop(this, dataObject, DragDropEffects.Copy);
+            _isDraggingOut = true;
+            DragDropEffects result;
+            try
+            {
+                result = DragDrop.DoDragDrop(this, dataObject, DragDropEffects.Copy);
+            }
+            finally
+            {
+                _isDraggingOut = false;
+            }
+
             if (result != DragDropEffects.None)
             {
                 ShowFeedback(selected.Count == 1
@@ -865,8 +886,261 @@ public partial class HistoryDockWindow : Window
     private void OnChangeFolderClick(object sender, RoutedEventArgs e) =>
         ConfigureStorageRequested?.Invoke(this, EventArgs.Empty);
 
+    private async void OnImportImagesClick(object sender, RoutedEventArgs e) =>
+        await PromptAndImportImagesAsync();
+
     private void OnCheckUpdatesClick(object sender, RoutedEventArgs e) =>
         CheckUpdatesRequested?.Invoke(this, EventArgs.Empty);
+
+    public async Task<int> PromptAndImportImagesAsync()
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = "Agregar imágenes a ClipPress",
+            Filter = ImageImportRules.FileDialogFilter,
+            Multiselect = true,
+            CheckFileExists = true
+        };
+
+        if (dialog.ShowDialog(IsVisible ? this : null) != true || dialog.FileNames.Length == 0)
+        {
+            return 0;
+        }
+
+        return await ImportExternalFilesAsync(dialog.FileNames);
+    }
+
+    private void OnWindowDragEnter(object sender, DragEventArgs e) => HandleExternalDragPreview(e);
+
+    private void OnWindowDragOver(object sender, DragEventArgs e) => HandleExternalDragPreview(e);
+
+    private void OnWindowDragLeave(object sender, DragEventArgs e)
+    {
+        Point pos = e.GetPosition(this);
+        if (pos.X <= 2 || pos.Y <= 2 || pos.X >= ActualWidth - 2 || pos.Y >= ActualHeight - 2)
+        {
+            DropOverlay.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private async void OnWindowDrop(object sender, DragEventArgs e)
+    {
+        DropOverlay.Visibility = Visibility.Collapsed;
+
+        if (_isDraggingOut || e.Data.GetDataPresent(InternalDragFormat))
+        {
+            e.Effects = DragDropEffects.None;
+            e.Handled = true;
+            return;
+        }
+
+        e.Handled = true;
+
+        if (e.Data.GetDataPresent(DataFormats.FileDrop)
+            && e.Data.GetData(DataFormats.FileDrop) is string[] droppedFiles)
+        {
+            var validImages = ImageImportRules.FilterSupportedImagePaths(droppedFiles);
+            if (validImages.Count == 0)
+            {
+                ShowFeedback("Formato no soportado. Arrastra imágenes PNG, JPG, BMP, GIF, TIFF o WEBP.", isError: true);
+                return;
+            }
+
+            await ImportExternalFilesAsync(validImages);
+            return;
+        }
+
+        if (e.Data.GetDataPresent(DataFormats.Bitmap)
+            && e.Data.GetData(DataFormats.Bitmap) is BitmapSource droppedBitmap)
+        {
+            await ImportBitmapSourceAsync(droppedBitmap, "Imagen arrastrada");
+        }
+    }
+
+    private void HandleExternalDragPreview(DragEventArgs e)
+    {
+        if (_isDraggingOut || e.Data.GetDataPresent(InternalDragFormat))
+        {
+            e.Effects = DragDropEffects.None;
+            DropOverlay.Visibility = Visibility.Collapsed;
+            e.Handled = true;
+            return;
+        }
+
+        if (e.Data.GetDataPresent(DataFormats.FileDrop)
+            && e.Data.GetData(DataFormats.FileDrop) is string[] droppedFiles)
+        {
+            var validImages = ImageImportRules.FilterSupportedImagePaths(droppedFiles);
+            if (validImages.Count > 0)
+            {
+                DropOverlayTitleText.Text = validImages.Count == 1
+                    ? "Suelta la imagen aquí"
+                    : $"Suelta las {validImages.Count} imágenes aquí";
+                DropOverlay.Visibility = Visibility.Visible;
+                e.Effects = DragDropEffects.Copy;
+                e.Handled = true;
+                return;
+            }
+        }
+        else if (e.Data.GetDataPresent(DataFormats.Bitmap))
+        {
+            DropOverlayTitleText.Text = "Suelta la imagen aquí";
+            DropOverlay.Visibility = Visibility.Visible;
+            e.Effects = DragDropEffects.Copy;
+            e.Handled = true;
+            return;
+        }
+
+        DropOverlay.Visibility = Visibility.Collapsed;
+        e.Effects = DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private async Task<int> ImportExternalFilesAsync(IEnumerable<string> filePaths)
+    {
+        if (_isImporting)
+        {
+            return 0;
+        }
+
+        var validPaths = ImageImportRules.FilterSupportedImagePaths(filePaths);
+        if (validPaths.Count == 0)
+        {
+            ShowFeedback("No se encontraron imágenes compatibles (PNG, JPG, BMP, GIF, TIFF, WEBP).", isError: true);
+            return 0;
+        }
+
+        _isImporting = true;
+        try
+        {
+            ShowFeedback(validPaths.Count == 1
+                ? "Importando imagen..."
+                : $"Importando {validPaths.Count} imágenes...");
+
+            var imported = await _imageImportService.ImportFromFilesAsync(validPaths);
+            if (imported.Count == 0)
+            {
+                ShowFeedback("No se pudo importar ninguna imagen.", isError: true);
+                return 0;
+            }
+
+            string latestId = imported[^1].Id;
+            string message = imported.Count == 1
+                ? "✓ Imagen agregada — doble clic o Editar para anotar"
+                : $"✓ {imported.Count} imágenes agregadas — listas para editar";
+
+            if (!IsVisible)
+            {
+                await ShowAndRefreshAsync(latestId, message);
+            }
+            else
+            {
+                await RefreshCapturesAsync(latestId);
+                ThumbScrollViewer.ScrollToTop();
+                ShowFeedback(message);
+            }
+
+            if (imported.Count > 1)
+            {
+                _selectedIds.Clear();
+                foreach (var item in imported)
+                {
+                    _selectedIds.Add(item.Id);
+                }
+                UpdateSelectionUi();
+            }
+
+            return imported.Count;
+        }
+        catch (Exception ex)
+        {
+            ShowFeedback($"Error al importar: {ex.Message}", isError: true);
+            return 0;
+        }
+        finally
+        {
+            _isImporting = false;
+        }
+    }
+
+    private async Task ImportBitmapSourceAsync(BitmapSource bitmapSource, string title)
+    {
+        if (_isImporting)
+        {
+            return;
+        }
+
+        _isImporting = true;
+        try
+        {
+            ShowFeedback("Importando imagen...");
+            byte[] pngBytes = EncodeBitmapSourceToPng(bitmapSource);
+            var imported = await _imageImportService.ImportFromBytesAsync(pngBytes, title);
+
+            string message = "✓ Imagen pegada — doble clic o Editar para anotar";
+            if (!IsVisible)
+            {
+                await ShowAndRefreshAsync(imported.Id, message);
+            }
+            else
+            {
+                await RefreshCapturesAsync(imported.Id);
+                ThumbScrollViewer.ScrollToTop();
+                ShowFeedback(message);
+            }
+        }
+        catch (Exception ex)
+        {
+            ShowFeedback($"No se pudo pegar la imagen: {ex.Message}", isError: true);
+        }
+        finally
+        {
+            _isImporting = false;
+        }
+    }
+
+    private async Task PasteFromClipboardAsync()
+    {
+        try
+        {
+            if (Clipboard.ContainsFileDropList())
+            {
+                var dropped = Clipboard.GetFileDropList();
+                var paths = dropped.Cast<string>().ToList();
+                var validImages = ImageImportRules.FilterSupportedImagePaths(paths);
+                if (validImages.Count > 0)
+                {
+                    await ImportExternalFilesAsync(validImages);
+                    return;
+                }
+            }
+
+            if (Clipboard.ContainsImage())
+            {
+                BitmapSource? image = Clipboard.GetImage();
+                if (image is not null)
+                {
+                    await ImportBitmapSourceAsync(image, "Imagen pegada");
+                    return;
+                }
+            }
+
+            ShowFeedback("El portapapeles no contiene una imagen compatible.", isError: true);
+        }
+        catch (Exception ex)
+        {
+            ShowFeedback($"No se pudo leer el portapapeles: {ex.Message}", isError: true);
+        }
+    }
+
+    private static byte[] EncodeBitmapSourceToPng(BitmapSource source)
+    {
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(source));
+        using var ms = new MemoryStream();
+        encoder.Save(ms);
+        return ms.ToArray();
+    }
 
     private async void OnDeleteSelectedClick(object sender, RoutedEventArgs e) => await DeleteSelectedAsync();
 
@@ -879,6 +1153,13 @@ public partial class HistoryDockWindow : Window
         if (ctrl && e.Key == Key.C)
         {
             CopySelectedToClipboard();
+            e.Handled = true;
+            return;
+        }
+
+        if (ctrl && e.Key == Key.V)
+        {
+            _ = PasteFromClipboardAsync();
             e.Handled = true;
             return;
         }

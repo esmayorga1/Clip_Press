@@ -2,8 +2,9 @@
 name: clippress
 description: >-
   Control ClipPress on Windows to list open windows with exact coordinates, take DPI-aware screenshots
-  (screen, window, or region), add non-destructive vector annotations (arrows, colored boxes, editable
-  text, sequential step badges 1..N), copy single or grouped captures via Dual Clipboard (Word image +
+  (screen, window, or region), import external images (PNG, JPG, BMP, GIF, TIFF, WEBP or base64) into
+  the tray, add non-destructive vector annotations (arrows, colored boxes, editable text, sequential
+  step badges 1..N, crop), copy single or grouped captures via Dual Clipboard (Word image +
   Folder/Google Drive PNG files), and control the live ClipPress Editor and History Tray UI.
 ---
 
@@ -30,6 +31,7 @@ Use this skill whenever the user asks you to take a screenshot, find open window
 | `clippress_status` | Repo path, capture count, monitor bounds, whether live GUI is running. |
 | `clippress_list_windows` | Visible windows (and optional `includeChildren: true` sub-panels) with `title`, `processName`, `bounds (x,y,width,height)`, `zOrder`. |
 | `clippress_capture` | Capture `screen`, `window` (`windowQuery`), or `region` (`x,y,width,height`), with optional `copyToClipboard: true`. |
+| `clippress_import_image` | Import one or more external image files (`path` / `paths`) or `base64` into ClipPress's non-destructive tray, with optional inline `annotations`, `copyToClipboard`, `showTray`, or `openEditor` in one call. |
 | `clippress_list_captures` | List saved captures newest-first with exact file paths. |
 | `clippress_get_capture` | Full metadata + complete editable `annotations.json` (`captureId: "latest"` supported). |
 | `clippress_annotate_workflow` | Atomic non-destructive batch: `add` arrows/boxes/texts/steps `1..N`, `removeIds`, or `clearExisting: true`; re-renders PNG & thumbnail. |
@@ -50,6 +52,10 @@ $cli = "d:\003proyectos\003_Screnpreso\publish\win-x64\ClipPress.Cli.exe"
 
 # Capture a custom region
 & $cli capture --region 100,100,1280,720
+
+# Import external images (PNG/JPG/BMP/GIF/TIFF/WEBP) directly into the tray and open Editor
+& $cli import "C:\ruta\mi_diagrama.png" --title "Diagrama" --show-tray
+& $cli import "C:\ruta\foto.jpg" --annotations '{"add":[{"type":"box","x":40,"y":80,"width":220,"height":44,"color":"red"},{"type":"step","x":24,"y":102,"color":"red"}]}' --copy --open
 
 # Inspect saved captures and annotations
 & $cli list --limit 10

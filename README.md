@@ -8,7 +8,7 @@
 [![Runtime](https://img.shields.io/badge/.NET-6.0%20WPF-512BD4?style=for-the-badge&logo=dotnet&logoColor=white)](https://dotnet.microsoft.com/download/dotnet/6.0)
 [![Architecture](https://img.shields.io/badge/Architecture-Clean%20Architecture-1F2937?style=for-the-badge)](docs/ARCHITECTURE.md)
 [![AI Ready](https://img.shields.io/badge/AI%20Agents-MCP%20%2B%20CLI%20JSON-E53935?style=for-the-badge)](docs/AI_AGENTS.md)
-[![Tests](https://img.shields.io/badge/Tests-64%20xUnit%20Passing-2E7D32?style=for-the-badge)](#compilación-pruebas-y-publicación)
+[![Tests](https://img.shields.io/badge/Tests-81%20xUnit%20Passing-2E7D32?style=for-the-badge)](#compilación-pruebas-y-publicación)
 
 <p>
   <a href="#características-principales">Características</a> •
@@ -41,7 +41,7 @@
 | :--- | :--- |
 | **Atajo Global Personalizable** | Usa **`Impr Pant`** por defecto o configura cualquier tecla/combinación (`F9`, `Ctrl+Shift+S`, etc.) desde la app. Incluye respaldo automático `WH_KEYBOARD_LL` cuando Windows u otra app reservan la tecla. |
 | **Detección Inteligente Win32 + DWM** | Escritorio congelado multi-monitor con `PerMonitorV2` + `BitBlt` y detección de ventanas/sub-paneles por orden Z exacto (`DWMWA_EXTENDED_FRAME_BOUNDS`). Un clic captura el objetivo; arrastrar selecciona región libre; `Alt` fuerza ventana completa. |
-| **Bandeja Moderna 3×3** | Ventana flotante compacta de esquina (`3×3` = 9 miniaturas visibles) con decodificación directa en alta nitidez, botones rápidos **Copiar** y **Editar** en hover, selección grupal (`Checkbox`, `Ctrl+Clic`, `Shift+Clic`, `Ctrl+A`) y **arrastre múltiple (Drag & Drop)** hacia OneDrive, Google Drive o carpetas. |
+| **Bandeja Moderna 3×3** | Ventana flotante compacta de esquina (`3×3` = 9 miniaturas visibles) con decodificación directa en alta nitidez, **importación por arrastre (Drag & Drop)**, botón **`+ Imagen`** y pegado directo **`Ctrl+V`** (PNG, JPG, BMP, GIF, TIFF, WEBP), botones rápidos **Copiar** y **Editar** en hover, selección grupal (`Checkbox`, `Ctrl+Clic`, `Shift+Clic`, `Ctrl+A`) y **arrastre múltiple** hacia OneDrive, Google Drive o carpetas. |
 | **Portapapeles Inteligente Dual** | **1 captura (`Ctrl+C`)**: coloca `Bitmap` + `PNG` + `CF_HDROP` + `Copy` a la vez (pega imagen en Word/Docs/Teams **o** archivo `.png` en carpetas/Drive). **Varias capturas**: copia el lote completo `.png` en `CF_HDROP`. |
 | **Editor Studio No Destructivo** | Interfaz moderna de 3 zonas (rail vertical de herramientas, lienzo con zoom `20%–500%` y nitidez real `1:1`, inspector contextual derecho). Herramientas: **Flechas (`A`)**, **Cuadros con 6 fondos (`R`)**, **Texto editable en sitio (`T`)**, **Pasos secuenciales `1..N` (`N`)** y **Recorte no destructivo (`C`)**, con tamaños personalizados y `Undo/Redo`. |
 | **Carpeta de Destino y Clasificación Diaria** | Define libremente dónde guardar todas tus capturas desde **`Destino...`** en la bandeja o desde el ícono del sistema. Organiza automáticamente cada imagen por fecha (`yyyy-MM-dd\ClipPress_*.png`) sin perder las capas editables. |
@@ -135,7 +135,7 @@ Las preferencias del usuario (atajo de captura y carpeta de destino personalizad
 
 ClipPress incluye soporte de primera clase para automatización desde agentes de IA (**Antigravity**, **Codex**, **OpenClaw**, **Claude Code**, **Cursor**):
 
-- **Servidor MCP nativo (`stdio` JSON-RPC 2.0)** con 9 herramientas y 3 recursos:
+- **Servidor MCP nativo (`stdio` JSON-RPC 2.0)** con 10 herramientas (`clippress_import_image`, `clippress_capture`, `clippress_annotate_workflow`, etc.) y 3 recursos:
   ```powershell
   publish\win-x64\ClipPress.Cli.exe mcp
   ```
@@ -185,7 +185,7 @@ Haz doble clic en [`Abrir_ClipPress.bat`](Abrir_ClipPress.bat) en la raíz del p
 # 1. Compilar toda la solución en modo Release (0 errores, 0 advertencias)
 dotnet build ClipPress.sln -c Release
 
-# 2. Ejecutar suite completa de pruebas unitarias (64 pruebas xUnit)
+# 2. Ejecutar suite completa de pruebas unitarias (81 pruebas xUnit)
 dotnet test ClipPress.sln -c Release --no-build
 
 # 3. Publicar aplicación WPF + CLI/MCP en publish/win-x64/
@@ -205,7 +205,7 @@ ClipPress sigue estrictamente **Clean Architecture** separando dominio puro, inf
 | [`src/ClipPress.Infrastructure`](src/ClipPress.Infrastructure) | Captura Win32/DWM (`BitBlt`, `PerMonitorV2`), ganchos globales de teclado (`RegisterHotKey` + `WH_KEYBOARD_LL`), almacenamiento por día no destructivo, renderizado GDI+, portapapeles dual y Named Pipe IPC. |
 | [`src/ClipPress.App`](src/ClipPress.App) | Aplicación nativa WPF: barra superior Fluent, overlay congelado, bandeja moderna 3×3, Editor Studio y diálogos de configuración de atajo y destino. |
 | [`src/ClipPress.Cli`](src/ClipPress.Cli) | CLI JSON determinista + servidor MCP nativo (`stdio` JSON-RPC 2.0) sin dependencias externas. |
-| [`tests/ClipPress.Core.Tests`](tests/ClipPress.Core.Tests) | Suite xUnit (`64` pruebas) que valida almacenamiento diario, anotaciones, recorte, captura, atajos, destino personalizable, auto-actualización y protocolo MCP. |
+| [`tests/ClipPress.Core.Tests`](tests/ClipPress.Core.Tests) | Suite xUnit (`81` pruebas) que valida almacenamiento diario, importación de imágenes, anotaciones, recorte, captura, atajos, destino personalizable, auto-actualización y protocolo MCP. |
 
 ---
 

@@ -22,6 +22,7 @@ public sealed class TrayIconService : IDisposable
     private bool _disposed;
 
     public event EventHandler? CaptureRequested;
+    public event EventHandler? ImportImagesRequested;
     public event EventHandler? EditLastCaptureRequested;
     public event EventHandler? HistoryRequested;
     public event EventHandler? OpenFolderRequested;
@@ -37,6 +38,9 @@ public sealed class TrayIconService : IDisposable
 
         _captureItem = new ToolStripMenuItem("Capturar pantalla");
         _captureItem.Click += (_, _) => CaptureRequested?.Invoke(this, EventArgs.Empty);
+
+        var importImagesItem = new ToolStripMenuItem("Importar imágenes para editar...");
+        importImagesItem.Click += (_, _) => ImportImagesRequested?.Invoke(this, EventArgs.Empty);
 
         _editLastItem = new ToolStripMenuItem("Editar última captura");
         _editLastItem.Click += (_, _) => EditLastCaptureRequested?.Invoke(this, EventArgs.Empty);
@@ -69,6 +73,7 @@ public sealed class TrayIconService : IDisposable
 
         var menu = new ContextMenuStrip();
         menu.Items.Add(_captureItem);
+        menu.Items.Add(importImagesItem);
         menu.Items.Add(_editLastItem);
         menu.Items.Add(_historyItem);
         menu.Items.Add(openFolderItem);

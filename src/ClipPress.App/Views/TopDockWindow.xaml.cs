@@ -29,6 +29,7 @@ public partial class TopDockWindow : Window
     private DateTime? _peekUntilUtc;
 
     public event EventHandler? CaptureClicked;
+    public event EventHandler? ImportImagesRequested;
     public event EventHandler? HistoryClicked;
     public event EventHandler? ConfigureShortcutRequested;
     public event EventHandler? ConfigureStorageRequested;
@@ -269,6 +270,11 @@ public partial class TopDockWindow : Window
     private void OnHistoryMenuClick(object sender, RoutedEventArgs e)
     {
         HistoryClicked?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void OnImportImagesMenuClick(object sender, RoutedEventArgs e)
+    {
+        ImportImagesRequested?.Invoke(this, EventArgs.Empty);
     }
 
     private void OnConfigureShortcutMenuClick(object sender, RoutedEventArgs e)
